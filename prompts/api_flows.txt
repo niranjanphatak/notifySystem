@@ -1,0 +1,37 @@
+Analyze the following codebase to identify REST API endpoints and their logical flows.
+For each significant API endpoint or key business logic flow, generate a Mermaid sequence diagram and a detailed execution logic description.
+
+## File Tree:
+{file_tree}
+
+## Code Samples:
+{code_samples}
+
+Return a JSON object with the structure below.
+CRITICAL: Ensure the JSON is valid. Escape all double quotes within strings using backslashes (\"). 
+Do not include raw newlines inside JSON string values; use \n instead.
+
+MERMAID SYNTAX RULES (v10 Compatible):
+1. Start with "sequenceDiagram"
+2. Use standard arrows: ->, -->>, -x, --x
+3. You can use "autonumber" for sequence numbers
+4. Use "Note over/left of/right of" for annotations
+5. Use "alt/else/opt/loop/par" for control flow
+6. Keep participant names simple (no special chars)
+7. Wrap labels with special chars in quotes
+
+{
+    "flows": [
+        {
+            "name": "Endpoint Name or Flow Name",
+            "description": "Brief description of the flow",
+            "endpoint": "HTTP Method and Path (if applicable)",
+            "mermaid": "sequenceDiagram\nactor User\nparticipant API\nUser ->> API: Request",
+            "logical_flow": "Bullet points describing the step-by-step logic of this flow."
+        }
+    ]
+}
+
+If no clear APIs or logical flows are found, return an empty list for "flows".
+Respond ONLY with the JSON object.
+

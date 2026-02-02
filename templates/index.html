@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notification Management System</title>
+    <!-- Modern Typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <!-- Stoplight Elements for Premium API Docs -->
+    <script src="https://unpkg.com/@stoplight/elements/web-components.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/@stoplight/elements/styles.min.css">
+</head>
+
+<body>
+    <div class="app-container">
+        <!-- Left Navigation -->
+        <nav class="left-nav" id="leftNav">
+            <div class="nav-content">
+                <!-- Navigation Header with Collapse Button -->
+                <div class="nav-header">
+                    <div class="nav-logo">
+                        <div class="logo-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
+                                stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+                            </svg>
+                        </div>
+                        <div class="nav-brand">
+                            <h1 class="nav-app-name">NMS</h1>
+                            <span class="nav-app-subtitle">Notification System</span>
+                        </div>
+                    </div>
+                    <!-- Collapse Button -->
+                    <button class="nav-collapse-btn" onclick="toggleLeftNav()" title="Toggle sidebar">
+                        <svg id="leftNavCollapseIcon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
+                            stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Navigation Items -->
+                <div class="nav-items">
+                    <div class="nav-item-group">
+                        <button class="nav-item nav-item-active" onclick="toggleMenu('events')">
+                            <div class="nav-item-icon nav-item-icon-active">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
+                                    stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+                                </svg>
+                            </div>
+                            <span class="nav-item-text">Notifications</span>
+                            <div class="nav-item-chevron">
+                                <svg id="chevron-events" xmlns="http://www.w3.org/2000/svg" fill="none"
+                                    viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                                </svg>
+                            </div>
+                        </button>
+
+                        <!-- Sub Items -->
+                        <div class="nav-subitems" id="subitems-events">
+                            <button class="nav-subitem nav-subitem-active" onclick="navigate('events-configurations')">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
+                                    stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0112 15a9.065 9.065 0 00-6.23-.693L5 14.5m14.8.8l1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0112 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5" />
+                                </svg>
+                                <span>Notifications Configurations</span>
+                            </button>
+                        </div>
+                    </div>
+
+
+
+                    <div class="nav-item-group">
+                        <button class="nav-item" onclick="navigate('repo-analysis')">
+                            <div class="nav-item-icon">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
+                                    stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5" />
+                                </svg>
+                            </div>
+                            <span class="nav-item-text">Repository Analysis</span>
+                        </button>
+                    </div>
+
+                    <!-- Grouped Analysis Nav -->
+                    <div class="nav-item-group">
+                        <button class="nav-item" onclick="toggleMenu('analyzed-repos')">
+                            <div class="nav-item-icon">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
+                                    stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.625-1.125a.375.375 0 11-.75 0 .375.375 0 01.75 0zm7.5 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 15.75H20.25M3.75 18h16.5M3.75 20.25h16.5" />
+                                </svg>
+                            </div>
+                            <span class="nav-item-text">Analyzed Repos</span>
+                            <div class="nav-item-chevron">
+                                <svg id="chevron-analyzed-repos" style="transform: rotate(-90deg)"
+                                    xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
+                                    stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                                </svg>
+                            </div>
+                        </button>
+                        <div class="nav-subitems collapsed" id="subitems-analyzed-repos">
+                            <div id="nav-analyzed-repos-list" class="space-y-1">
+                                <!-- Grouped analyses will be injected here -->
+                                <div class="px-4 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-widest">No
+                                    analyses yet</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content Area -->
+        <div class="main-container">
+            <!-- Events Configurations View -->
+            <div id="view-events-configurations" class="view-container view-active">
+                <!-- Header -->
+                <header class="header">
+                    <div class="header-top">
+                        <div class="header-info">
+                            <div class="header-icon">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
+                                    stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+                                </svg>
+                            </div>
+                            <div>
+                                <h1 class="header-title">Notifications Configurations</h1>
+                                <p class="header-subtitle" id="event-count">0 notifications</p>
+                            </div>
+                        </div>
+                        <div class="header-actions">
+                            <div class="search-bar">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
+                                    stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                                </svg>
+                                <input type="text" id="searchInput" placeholder="Search notifications..."
+                                    onkeyup="filterEvents()" onfocus="lastFocusedInput = this">
+                            </div>
+                            <button class="create-btn" onclick="openCreateModal()">
+                                <div class="create-btn-icon">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
+                                        stroke-width="2.5" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round"
+                                            d="M12 4.5v15m7.5-7.5h-15" />
+                                    </svg>
+                                </div>
+                                <span class="create-btn-text">Create Notification</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Categories -->
+                    <div class="header-extension">
+                        <div class="categories">
+                            <span class="category-label">Filter by Source:</span>
+                            <div class="category-buttons" id="categoryButtons">
+                                <button class="category-btn category-btn-active" onclick="filterByCategory('all')">All
+                                    Systems</button>
+                            </div>
+                        </div>
+                    </div>
+                </header>
+
+                <!-- Event Grid -->
+                <main class="main-content">
+                    <div class="loading" id="loading">
+                        <div class="loading-item"></div>
+                        <div class="loading-item"></div>
+                        <div class="loading-item"></div>
+                        <div class="loading-item"></div>
+                        <div class="loading-item"></div>
+                        <div class="loading-item"></div>
+                        <div class="loading-item"></div>
+                        <div class="loading-item"></div>
+                    </div>
+                    <div class="event-grid" id="eventGrid" style="display: none;"></div>
+                    <div class="no-events" id="noEvents" style="display: none;">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
+                            stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                        </svg>
+                        <p>No notifications found</p>
+                    </div>
+                </main>
+            </div>
+
+
+
+
+
+
+
+            <!-- Repository Analysis View -->
+            <div id="view-repo-analysis" class="view-container">
+                <!-- Input Section -->
+                <div id="repo-analysis-input" class="repo-analysis-section">
+                    <div class="repo-analysis-header">
+                        <div class="flex items-center gap-4">
+                            <div
+                                class="p-3 bg-gradient-to-br from-violet-500 to-purple-600 rounded-xl shadow-lg shadow-violet-200">
+                                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5">
+                                    </path>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-2xl font-bold text-slate-800 tracking-tight">Repository Analysis</h2>
+                                <p class="text-sm text-slate-500 mt-0.5">AI-powered deep code analysis for any Git
+                                    repository</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="repo-analysis-form">
+                        <div class="repo-input-card">
+                            <div class="flex items-center gap-3 mb-6">
+                                <div class="flex items-center gap-2">
+                                    <img src="https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png"
+                                        class="w-6 h-6" alt="GitHub">
+                                    <img src="https://about.gitlab.com/images/press/logo/png/gitlab-icon-rgb.png"
+                                        class="w-6 h-6" alt="GitLab">
+                                    <img src="https://upload.wikimedia.org/wikipedia/commons/0/0e/Bitbucket-blue-logomark-only.svg"
+                                        class="w-6 h-6" alt="Bitbucket">
+                                </div>
+                                <span class="text-sm text-slate-500">Supports GitHub, GitLab, and Bitbucket</span>
+                            </div>
+
+                            <div class="space-y-5">
+                                <div>
+                                    <label class="block text-sm font-semibold text-slate-700 mb-2">Repository
+                                        URL</label>
+                                    <div class="relative">
+                                        <div class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
+                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                    d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1">
+                                                </path>
+                                            </svg>
+                                        </div>
+                                        <input type="text" id="repo-url-input"
+                                            class="w-full pl-12 pr-4 py-3.5 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+                                            placeholder="https://github.com/user/repository.git">
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-semibold text-slate-700 mb-2">Branch</label>
+                                    <div class="relative">
+                                        <div class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
+                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                    d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
+                                            </svg>
+                                        </div>
+                                        <input type="text" id="repo-branch-input"
+                                            class="w-full pl-12 pr-4 py-3.5 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+                                            placeholder="master" value="master">
+                                    </div>
+                                </div>
+
+                                <button id="analyze-repo-btn" onclick="startRepoAnalysis()"
+                                    class="w-full py-4 bg-gradient-to-r from-violet-600 to-purple-600 text-white font-bold rounded-xl shadow-lg shadow-violet-200 hover:shadow-xl hover:shadow-violet-300 transform hover:-translate-y-0.5 transition-all duration-200 flex items-center justify-center gap-3">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z">
+                                        </path>
+                                    </svg>
+                                    <span>Analyze Repository</span>
+                                </button>
+                            </div>
+
+                            <p class="text-xs text-slate-400 text-center">
+                                Analysis includes: Code Overview • API Documentation • AI Insights
+                            </p>
+                        </div>
+
+                        <!-- History Section -->
+                        <div class="repo-history-section" id="repo-history-section">
+                            <div class="repo-history-header">
+                                <h3 class="text-lg font-bold text-slate-800">Recent Analyses</h3>
+                                <button onclick="loadRepoHistory()"
+                                    class="text-sm text-indigo-600 hover:text-indigo-700 font-medium">
+                                    Refresh
+                                </button>
+                            </div>
+                            <div id="repo-history-list" class="repo-history-list">
+                                <div class="text-center py-8 text-slate-400">
+                                    <svg class="w-8 h-8 mx-auto mb-2 opacity-50" fill="none" stroke="currentColor"
+                                        viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                                            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                    <p class="text-sm">Loading history...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Loading Section -->
+                <div id="repo-analysis-loading" class="repo-analysis-section hidden">
+                    <div class="repo-loading-container">
+                        <div class="repo-loading-spinner"></div>
+                        <h3 class="text-xl font-bold text-slate-800 mt-6">Analyzing Repository</h3>
+                        <p class="text-slate-500 mt-2" id="repo-loading-status">Cloning repository...</p>
+                        <div class="repo-loading-stages mt-8">
+                            <div class="repo-stage" id="stage-clone"><span class="stage-icon">⏳</span> Cloning
+                                Repository</div>
+                            <div class="repo-stage" id="stage-overview"><span class="stage-icon">⏳</span> Generating
+                                Overview</div>
+                            <div class="repo-stage" id="stage-api"><span class="stage-icon">⏳</span> Analyzing APIs
+                            </div>
+                            <div class="repo-stage" id="stage-report"><span class="stage-icon">⏳</span> AI Report
+                                Generation</div>
+                            <div class="repo-stage" id="stage-flows"><span class="stage-icon">⏳</span> API Flows
+                                Analysis</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Results Section -->
+                <div id="repo-analysis-results" class="repo-analysis-section hidden">
+                    <div class="repo-results-header">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-4">
+                                <div class="p-2.5 bg-gradient-to-br from-indigo-500 to-violet-600 rounded-lg shadow-md">
+                                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor"
+                                        viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z">
+                                        </path>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-3">
+                                        <h2 class="text-xl font-bold text-slate-800" id="repo-result-title">Analysis
+                                        </h2>
+                                        <span id="repo-result-date"
+                                            class="text-xs font-medium text-slate-400 bg-slate-100 px-2.5 py-1 rounded-full">Scanned
+                                            1/21/2026</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-4">
+                                <button onclick="resetRepoAnalysis()"
+                                    class="px-5 py-2.5 text-sm font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-all shadow-sm">
+                                    New Analysis
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+
+
+                    <!-- Premium Tabs -->
+                    <div class="repo-tabs-container">
+                        <div class="repo-tabs-nav-premium">
+                            <button class="repo-tab-btn-premium active" onclick="switchRepoTab('overview')"
+                                id="repo-tab-btn-overview">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z">
+                                    </path>
+                                </svg>
+                                <span>Overview</span>
+                            </button>
+
+
+                            <button class="repo-tab-btn-premium" onclick="switchRepoTab('api-docs')"
+                                id="repo-tab-btn-api-docs">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                                    </path>
+                                </svg>
+                                <span>API Documentation</span>
+                            </button>
+                            <button class="repo-tab-btn-premium hidden" onclick="switchRepoTab('generated-api')"
+                                id="repo-tab-btn-generated-api">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                                </svg>
+                                <span>Generated OpenAPI</span>
+                            </button>
+                            <button class="repo-tab-btn-premium" onclick="switchRepoTab('ai-analysis')"
+                                id="repo-tab-btn-ai-analysis">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z">
+                                    </path>
+                                </svg>
+                                <span>AI Intelligence</span>
+                            </button>
+                            <button class="repo-tab-btn-premium hidden" onclick="switchRepoTab('api-flows')"
+                                id="repo-tab-btn-api-flows">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+                                </svg>
+                                <span>API Flows</span>
+                            </button>
+                        </div>
+
+                        <!-- Tab Contents -->
+                        <div class="repo-tab-content-premium" id="repo-tab-overview"></div>
+
+                        <div class="repo-tab-content-premium hidden" id="repo-tab-api-docs"></div>
+                        <div class="repo-tab-content-premium hidden" id="repo-tab-generated-api"></div>
+                        <div class="repo-tab-content-premium hidden" id="repo-tab-ai-analysis"></div>
+
+                        <div class="repo-tab-content-premium hidden" id="repo-tab-api-flows"></div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Event Details Modal -->
+    <div class="modal-overlay" id="eventDetailModal" onclick="closeModal(event)">
+        <div class="modal-container" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h2>Notification Details</h2>
+                <button class="modal-close-btn" onclick="closeModal()">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
+                        stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-content" id="modalContent">
+                <!-- Event details will be dynamically inserted here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Event Wizard Modal -->
+    <div class="modal-overlay" id="eventCreateModal" onclick="closeCreateModal(event)">
+        <div class="modal-container wizard-container" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div class="flex items-center gap-3">
+                    <div class="p-2 bg-indigo-100 text-indigo-600 rounded-lg">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M12 4.5v15m7.5-7.5h-15" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-900 leading-tight">Create Notification</h2>
+                        <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest"
+                            id="wizard-step-indicator">Step 1 of 5</p>
+                    </div>
+                </div>
+                <button class="modal-close-btn" onclick="closeCreateModal()">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
+                        stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Wizard Progress Bar -->
+            <div class="wizard-progress">
+                <div class="progress-bar" id="wizardProgress"></div>
+            </div>
+
+            <div class="modal-content !pt-2" id="createModalContent">
+                <!-- Step 1: Basic Information -->
+                <div id="create-step-1" class="wizard-step active">
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="form-group">
+                                <label class="form-label">Event Name</label>
+                                <input type="text" id="new-event-name" class="form-input"
+                                    placeholder="e.g. USER_REGISTERED" onfocus="lastFocusedInput = this">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Source System</label>
+                                <input type="text" id="new-event-src" class="form-input" placeholder="e.g. AUTH_SERVICE"
+                                    list="source-systems-list" onfocus="lastFocusedInput = this">
+                                <datalist id="source-systems-list"></datalist>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Description</label>
+                            <textarea id="new-event-desc" class="form-input min-h-[80px]"
+                                placeholder="What triggers this notification?"></textarea>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="form-group">
+                                <label class="form-label">Active Status</label>
+                                <select id="new-event-active" class="form-input">
+                                    <option value="true">Active</option>
+                                    <option value="false">Inactive</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Execution Type</label>
+                                <select id="new-event-batch" class="form-input">
+                                    <option value="false">Real-time</option>
+                                    <option value="true">Batch</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 2: Channels -->
+                <div id="create-step-2" class="wizard-step hidden">
+                    <h3 class="text-sm font-bold text-slate-700 mb-4">Select Delivery Channels</h3>
+                    <div class="grid grid-cols-2 gap-3" id="channel-selection-grid">
+                        <!-- Populated dynamically -->
+                    </div>
+                </div>
+
+                <!-- Step 3: Templates (Now Step 3) -->
+                <div id="create-step-3" class="wizard-step hidden">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-bold text-slate-700">Message Templates</h3>
+                        <div id="template-vars-tip" class="hidden animate-pulse">
+                            <span
+                                class="px-2 py-1 bg-amber-100 text-amber-700 text-[10px] font-bold rounded-md">Variable
+                                Detected!</span>
+                        </div>
+                    </div>
+                    <div id="template-configs" class="space-y-6 max-h-[350px] overflow-y-auto pr-2">
+                        <!-- Populated based on selected channels -->
+                    </div>
+                    <div id="handler-suggestions-container"
+                        class="mt-4 p-4 bg-indigo-50 border border-indigo-100 rounded-xl hidden">
+                        <div class="flex items-center gap-2 mb-3">
+                            <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                            <h4 class="text-xs font-bold text-indigo-700">Recommended Handlers</h4>
+                        </div>
+                        <div id="handler-suggestions-list" class="space-y-2"></div>
+                    </div>
+                </div>
+
+                <!-- Step 4: Enrichment (Handlers) (Now Step 4) -->
+                <div id="create-step-4" class="wizard-step hidden">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-bold text-slate-700">Data Enrichment Configuration</h3>
+                        <button class="text-xs text-indigo-600 font-bold hover:underline" onclick="addEnrichmentRow()">+
+                            Add Field</button>
+                    </div>
+                    <div id="enrichment-rows" class="space-y-3 max-h-[300px] overflow-y-auto pr-2">
+                        <!-- Rows will be added here -->
+                    </div>
+
+                    <!-- Handler Discovery Tooltip (Hidden by default) -->
+                    <div id="handler-discovery" class="mt-6 p-4 bg-slate-50 border border-slate-200 rounded-lg hidden">
+                        <div class="flex items-center gap-2 mb-2">
+                            <span class="p-1 bg-indigo-500 text-white rounded text-[10px] font-bold">DISCOVERY</span>
+                            <h4 class="text-xs font-bold text-slate-800">Available Handlers</h4>
+                        </div>
+                        <div id="handler-list" class="grid grid-cols-1 gap-2">
+                            <!-- Handlers populated here -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 5: Dispatcher Config (Now Step 5) -->
+                <div id="create-step-5" class="wizard-step hidden">
+                    <h3 class="text-sm font-bold text-slate-700 mb-4">Dispatcher Configuration</h3>
+                    <div id="dispatcher-configs" class="space-y-6 max-h-[350px] overflow-y-auto pr-2">
+                        <!-- Populated based on selected channels -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Wizard Footer -->
+            <div class="modal-footer flex justify-between gap-4 border-t border-slate-100 pt-5">
+                <button class="px-5 py-2 text-sm font-bold text-slate-500 hover:text-slate-800 transition-colors"
+                    id="wizard-prev" onclick="handleWizardPrev()" style="visibility: hidden;">Back</button>
+                <div class="flex gap-3">
+                    <button class="px-5 py-2 text-sm font-bold text-slate-400 hover:text-slate-600 transition-colors"
+                        onclick="closeCreateModal()">Cancel</button>
+                    <button
+                        class="px-8 py-2 bg-indigo-600 text-white text-sm font-bold rounded-lg shadow-lg shadow-indigo-100 hover:bg-indigo-700 transform active:scale-95 transition-all"
+                        id="wizard-next" onclick="handleWizardNext()">Next</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+        // Modern Mermaid v10+ with ES Modules
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+
+        // Initialize with professional theme
+        mermaid.initialize({
+            startOnLoad: false,
+            theme: 'base',
+            themeVariables: {
+                primaryColor: '#6366f1',
+                primaryTextColor: '#1e293b',
+                primaryBorderColor: '#4f46e5',
+                lineColor: '#64748b',
+                secondaryColor: '#f1f5f9',
+                tertiaryColor: '#e0e7ff',
+                background: '#ffffff',
+                mainBkg: '#f8fafc',
+                secondBkg: '#e2e8f0',
+                labelBoxBkgColor: '#e0e7ff',
+                labelBoxBorderColor: '#6366f1',
+                labelTextColor: '#1e293b',
+                loopTextColor: '#1e293b',
+                noteBorderColor: '#a5b4fc',
+                noteBkgColor: '#eef2ff',
+                noteTextColor: '#1e293b',
+                activationBorderColor: '#4f46e5',
+                activationBkgColor: '#e0e7ff',
+                sequenceNumberColor: '#ffffff'
+            },
+            sequence: {
+                diagramMarginX: 50,
+                diagramMarginY: 10,
+                actorMargin: 50,
+                width: 150,
+                height: 65,
+                boxMargin: 10,
+                boxTextMargin: 5,
+                noteMargin: 10,
+                messageMargin: 35,
+                mirrorActors: true,
+                bottomMarginAdj: 1,
+                useMaxWidth: true,
+                rightAngles: false,
+                showSequenceNumbers: false
+            }
+        });
+
+        // Make mermaid globally available
+        window.mermaid = mermaid;
+    </script>
+    <script src="{{ url_for('static', filename='js/app.js') }}?v=4"></script>
+    <script>
+        if (window.tailwind) {
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        colors: {
+                            slate: {
+                                50: '#f8fafc',
+                                100: '#f1f5f9',
+                                200: '#e2e8f0',
+                                300: '#cbd5e1',
+                                400: '#94a3b8',
+                                500: '#64748b',
+                                600: '#475569',
+                                700: '#334155',
+                                800: '#1e293b',
+                                900: '#0f172a',
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Zoom Modal -->
+    <div id="zoom-modal" class="modal-overlay" onclick="closeZoomModal(event)">
+        <div class="modal-container !max-w-[95vw] !p-0 !bg-transparent !shadow-none" onclick="event.stopPropagation()">
+            <div class="flex flex-col h-[90vh]">
+                <div
+                    class="flex items-center justify-between p-4 bg-white/90 backdrop-blur-md rounded-t-2xl border-b border-slate-100">
+                    <h3 id="zoom-modal-title" class="font-bold text-slate-800 truncate pr-8">API Flow Detail</h3>
+                    <div class="flex items-center gap-2">
+                        <button onclick="zoomDiagram(-0.1)"
+                            class="p-2 hover:bg-slate-100 rounded-lg text-slate-600 transition-colors" title="Zoom Out">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4" />
+                            </svg>
+                        </button>
+                        <button onclick="resetZoom()"
+                            class="px-3 py-1 hover:bg-slate-100 rounded-lg text-xs font-bold text-slate-500 transition-colors">100%</button>
+                        <button onclick="zoomDiagram(0.1)"
+                            class="p-2 hover:bg-slate-100 rounded-lg text-slate-600 transition-colors" title="Zoom In">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M12 4v16m8-8H4" />
+                            </svg>
+                        </button>
+                        <div class="w-px h-6 bg-slate-200 mx-1"></div>
+                        <button onclick="closeZoomModal()"
+                            class="p-2 hover:bg-rose-50 hover:text-rose-500 rounded-lg text-slate-400 transition-all">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                <div class="flex-grow bg-white/95 backdrop-blur-sm rounded-b-2xl overflow-hidden relative cursor-grab active:cursor-grabbing"
+                    id="zoom-modal-pan-container">
+                    <div id="zoom-modal-content"
+                        class="flex items-center justify-center min-h-full min-w-full origin-center transition-transform duration-200 ease-out">
+                        <!-- Mermaid SVG will be cloned here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" class="toast-container"></div>
+    <div id="variable-autocomplete" class="variable-autocomplete"></div>
+</body>
+
+</html>

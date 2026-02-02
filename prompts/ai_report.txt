@@ -1,0 +1,32 @@
+You are a senior software consultant. Based on the following codebase analysis, provide actionable insights:
+
+## Repository Structure:
+{file_tree}
+
+## Code Samples:
+{code_samples}
+
+Provide a comprehensive report in JSON format:
+{
+    "code_quality_score": 0-100,
+    "maintainability_score": 0-100,
+    "test_coverage_estimate": "LOW/MEDIUM/HIGH",
+    "strengths": [
+        "Strength 1 description",
+        "Strength 2 description"
+    ],
+    "improvements": [
+        {
+            "priority": "HIGH",
+            "area": "Module name or area",
+            "suggestion": "Specific recommendation"
+        }
+    ],
+    "tech_debt_indicators": ["Indicator 1", "Indicator 2"],
+    "scalability_assessment": "Detailed assessment",
+    "documentation_status": "Detailed assessment",
+    "recommended_next_steps": ["Step 1", "Step 2"]
+}
+
+Respond ONLY with valid JSON. NO preamble, NO postscript, NO comments. Ensure all strings are correctly quoted and escaped.
+

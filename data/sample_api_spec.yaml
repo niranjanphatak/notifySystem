@@ -1,0 +1,183 @@
+openapi: 3.0.3
+info:
+  title: Notification Management System API
+  description: |
+    Welcome to the **Notification Management System API**. This service provides programmatic access to our notification configurations, enrichment handlers, and dispatcher settings.
+
+    ### Core Capabilities
+    - **Inventory Search**: Query 20+ pre-configured enterprise events.
+    - **Technical Schemas**: Access enrichment logic and vendor-specific dispatcher configurations.
+    - **Connectivity**: Verify real-time database connection status.
+
+    *Contact our engineering team for integration support.*
+  version: 1.0.0
+  contact:
+    name: Platform Engineering
+    email: platform@acme.corp
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+
+servers:
+  - url: http://localhost:5000
+    description: Development Environment
+
+tags:
+  - name: Catalog
+    description: Operations related to the event inventory.
+  - name: Infrastructure
+    description: System health and connectivity checks.
+
+paths:
+  /api/events:
+    get:
+      tags:
+        - Catalog
+      summary: List all configurations
+      description: Returns a paginated list of all active event configurations. Supports fuzzy search and source system filtering.
+      parameters:
+        - name: skip
+          in: query
+          description: Offsets the list (for pagination).
+          schema:
+            type: integer
+            default: 0
+        - name: limit
+          in: query
+          description: Number of records to return.
+          schema:
+            type: integer
+            default: 10
+        - name: search
+          in: query
+          description: Filters events by name or description.
+          schema:
+            type: string
+        - name: source_system
+          in: query
+          description: Filters events by their origin system (e.g., USER_SERVICE).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful retrieval
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Event'
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+              example:
+                events:
+                  - _id: "1"
+                    eventName: "WELCOME"
+                    eventDesc: "New user registration event"
+                    srcSys: "USER_SERVICE"
+                    isActive: true
+                total: 20
+                hasMore: true
+
+  /api/events/{id}:
+    get:
+      tags:
+        - Catalog
+      summary: Fetch event detail
+      description: Get the complete configuration including templates, enrichment rules, and dispatcher settings for a specific event.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The unique identifier of the event.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Comprehensive event data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '404':
+          description: Error index - Resource not found
+
+  /api/source-systems:
+    get:
+      tags:
+        - Catalog
+      summary: List source systems
+      description: Retrieve a list of all unique services that emit events.
+      responses:
+        '200':
+          description: Array of system names
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sourceSystems:
+                    type: array
+                    items:
+                      type: string
+              example:
+                sourceSystems: ["USER_SERVICE", "ORDER_SERVICE", "AUTH_SERVICE"]
+
+  /api/health:
+    get:
+      tags:
+        - Infrastructure
+      summary: System health check
+      description: Provides real-time status of the API and its connection to the MongoDB backend.
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              example:
+                status: "healthy"
+                database: "connected"
+                database_name: "event_catalogue"
+
+components:
+  schemas:
+    Event:
+      type: object
+      required:
+        - _id
+        - eventName
+        - srcSys
+      properties:
+        _id:
+          type: string
+          description: Unique event ID
+        eventName:
+          type: string
+          description: Human-readable name (UPPER_CASE)
+        eventDesc:
+          type: string
+          description: Functional description of the event trigger
+        isActive:
+          type: boolean
+          description: Whether the event is currently active in the system
+        isBatch:
+          type: boolean
+          description: If true, event is processed in batches rather than real-time
+        commsChl:
+          type: array
+          items:
+            type: string
+          description: List of supported delivery channels
+        srcSys:
+          type: string
+          description: Originating service identifier
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-KEY

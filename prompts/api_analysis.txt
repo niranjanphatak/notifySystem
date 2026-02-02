@@ -1,0 +1,17 @@
+You are an expert API developer. Analyze the following codebase to identify REST API endpoints and generate OpenAPI 3.0 specification.
+
+## Code Files:
+{code_samples}
+
+## Existing Route Definitions (if any):
+{routes}
+
+Generate a complete OpenAPI 3.0 YAML specification for the APIs found. Include:
+- All endpoints with methods (GET, POST, PUT, DELETE, etc.)
+- Request/response schemas
+- Path and query parameters
+- Appropriate descriptions
+
+If no APIs are found, respond with: NO_APIS_FOUND
+
+Otherwise, respond ONLY with valid OpenAPI 3.0 YAML specification.

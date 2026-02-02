@@ -1,0 +1,1867 @@
+// Global state
+let allEvents = [];
+let displayedEvents = [];
+let selectedEvent = null;
+let currentCategory = 'all';
+let searchQuery = '';
+let isLeftNavCollapsed = false;
+
+// Pagination state
+let currentSkip = 0;
+let currentLimit = 10;
+let totalEvents = 0;
+let hasMoreEvents = true;
+let isLoading = false;
+
+// Debounce timer
+let searchDebounceTimer = null;
+
+// Initialize app when DOM is loaded
+document.addEventListener('DOMContentLoaded', () => {
+    loadSourceSystems();
+    loadEvents();
+    // Setup scroll after a short delay to ensure DOM is fully ready
+    setTimeout(() => {
+        setupInfiniteScroll();
+    }, 100);
+});
+
+// Load source systems for filter buttons
+async function loadSourceSystems() {
+    try {
+        const response = await fetch('/api/source-systems');
+        const data = await response.json();
+        updateCategoryButtons(data.sourceSystems || []);
+    } catch (error) {
+        console.error('Failed to load source systems:', error);
+    }
+}
+
+// Load events from API with pagination
+async function loadEvents(reset = true) {
+    if (isLoading) return;
+
+    try {
+        isLoading = true;
+
+        // Reset pagination if requested
+        if (reset) {
+            currentSkip = 0;
+            displayedEvents = [];
+        }
+
+        // Build query params
+        const params = new URLSearchParams({
+            skip: currentSkip,
+            limit: currentLimit,
+            source_system: currentCategory
+        });
+
+        if (searchQuery) {
+            params.append('search', searchQuery);
+        }
+
+        const response = await fetch(`/api/events?${params}`);
+        const data = await response.json();
+
+        if (data.events) {
+            // Add new events to displayed list
+            displayedEvents = reset ? data.events : [...displayedEvents, ...data.events];
+            totalEvents = data.total;
+            hasMoreEvents = data.hasMore;
+
+            // Update skip for next load
+            currentSkip = reset ? data.limit : currentSkip + data.events.length;
+
+            updateEventCount();
+        }
+
+        hideLoading();
+    } catch (error) {
+        console.error('Failed to load events:', error);
+        hideLoading();
+    } finally {
+        isLoading = false;
+        renderEvents();
+    }
+}
+
+// Load more events (for infinite scroll)
+async function loadMoreEvents() {
+    if (!hasMoreEvents || isLoading) return;
+    await loadEvents(false);
+}
+
+// Handle search input with debouncing
+function filterEvents() {
+    const searchInput = document.getElementById('searchInput');
+    searchQuery = searchInput ? searchInput.value.trim() : '';
+
+    // Clear existing timer
+    if (searchDebounceTimer) {
+        clearTimeout(searchDebounceTimer);
+    }
+
+    // Debounce search - wait 500ms after user stops typing
+    searchDebounceTimer = setTimeout(() => {
+        loadEvents(true);
+    }, 500);
+}
+
+// Update event count
+function updateEventCount() {
+    const countEl = document.getElementById('event-count');
+    countEl.textContent = `${totalEvents} ${totalEvents === 1 ? 'event' : 'events'}`;
+}
+
+// Update category buttons
+function updateCategoryButtons(sourceSystems = []) {
+    const categories = ['all', ...sourceSystems];
+    const container = document.getElementById('categoryButtons');
+
+    container.innerHTML = categories.map(cat => `
+        <button class="category-btn ${cat === currentCategory ? 'category-btn-active' : ''}"
+                onclick="filterByCategory('${cat}')">
+            ${cat === 'all' ? 'All' : cat.replace(/_/g, ' ')}
+        </button>
+    `).join('');
+}
+
+// Filter by category
+function filterByCategory(category) {
+    currentCategory = category;
+    loadEvents(true);
+}
+
+// Setup infinite scroll
+function setupInfiniteScroll() {
+    const mainContent = document.querySelector('.main-content');
+    if (!mainContent) {
+        console.warn('Main content element not found for infinite scroll');
+        return;
+    }
+
+    console.log('Setting up infinite scroll on .main-content element');
+
+    let scrollTimeout = null;
+
+    mainContent.addEventListener('scroll', () => {
+        // Debounce scroll events
+        if (scrollTimeout) {
+            clearTimeout(scrollTimeout);
+        }
+
+        scrollTimeout = setTimeout(() => {
+            const scrollTop = mainContent.scrollTop;
+            const scrollHeight = mainContent.scrollHeight;
+            const clientHeight = mainContent.clientHeight;
+            const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+
+            console.log('Scroll event detected:', {
+                scrollTop,
+                scrollHeight,
+                clientHeight,
+                distanceFromBottom,
+                hasMoreEvents,
+                isLoading
+            });
+
+            // Load more when user is 300px from bottom
+            if (distanceFromBottom < 300 && hasMoreEvents && !isLoading) {
+                console.log('Triggering loadMoreEvents()');
+                loadMoreEvents();
+            }
+        }, 100);
+    });
+
+    console.log('Infinite scroll setup complete. Element dimensions:', {
+        scrollHeight: mainContent.scrollHeight,
+        clientHeight: mainContent.clientHeight,
+        canScroll: mainContent.scrollHeight > mainContent.clientHeight
+    });
+
+    // Add global helper function for debugging
+    window.checkScrollState = () => {
+        console.log('=== Current Scroll State ===');
+        console.log('Element:', mainContent);
+        console.log('scrollTop:', mainContent.scrollTop);
+        console.log('scrollHeight:', mainContent.scrollHeight);
+        console.log('clientHeight:', mainContent.clientHeight);
+        console.log('canScroll:', mainContent.scrollHeight > mainContent.clientHeight);
+        console.log('distanceFromBottom:', mainContent.scrollHeight - mainContent.scrollTop - mainContent.clientHeight);
+        console.log('hasMoreEvents:', hasMoreEvents);
+        console.log('isLoading:', isLoading);
+        console.log('displayedEvents:', displayedEvents.length);
+        console.log('totalEvents:', totalEvents);
+    };
+
+    // Add global helper to manually trigger load more
+    window.manualLoadMore = () => {
+        console.log('Manually triggering loadMoreEvents()');
+        loadMoreEvents();
+    };
+
+    console.log('Debug helpers available: checkScrollState() and manualLoadMore()');
+}
+
+// Render events grid
+function renderEvents() {
+    const gridEl = document.getElementById('eventGrid');
+    const loadingEl = document.getElementById('loading');
+    const noEventsEl = document.getElementById('noEvents');
+
+    if (isLoading && displayedEvents.length === 0) {
+        loadingEl.style.display = 'grid';
+        gridEl.style.display = 'none';
+        noEventsEl.style.display = 'none';
+        return;
+    }
+
+    loadingEl.style.display = 'none';
+
+    if (displayedEvents.length === 0) {
+        gridEl.style.display = 'none';
+        noEventsEl.style.display = 'flex';
+        return;
+    }
+
+    noEventsEl.style.display = 'none';
+    gridEl.style.display = 'grid';
+
+    // Render all displayed events
+    gridEl.innerHTML = displayedEvents.map(event => createEventCard(event)).join('');
+
+    // Add loading indicator at bottom if there are more events
+    if (hasMoreEvents && !isLoading) {
+        gridEl.innerHTML += `
+            <div class="loading-more" style="grid-column: 1 / -1; text-align: center; padding: 20px; color: #64748b; font-size: 14px;">
+                Scroll down for more
+            </div>
+        `;
+    } else if (isLoading && displayedEvents.length > 0) {
+        gridEl.innerHTML += `
+            <div class="loading-more" style="grid-column: 1 / -1; text-align: center; padding: 20px; color: #64748b; font-size: 14px;">
+                Loading more events...
+            </div>
+        `;
+    }
+
+    // Log scroll dimensions after rendering
+    setTimeout(() => {
+        const mainContent = document.querySelector('.main-content');
+        if (mainContent) {
+            const canScroll = mainContent.scrollHeight > mainContent.clientHeight;
+            console.log('After render - scroll dimensions:', {
+                scrollHeight: mainContent.scrollHeight,
+                clientHeight: mainContent.clientHeight,
+                canScroll: canScroll,
+                displayedEvents: displayedEvents.length,
+                hasMoreEvents,
+                isLoading
+            });
+
+            // If there's no scrollbar and we have more events, auto-load more
+            if (!canScroll && hasMoreEvents && !isLoading) {
+                console.log('No scrollbar detected. Auto-loading more events to fill the screen...');
+                loadMoreEvents();
+            }
+        }
+    }, 50);
+}
+
+// Create event card HTML
+function createEventCard(event) {
+    const isSelected = selectedEvent && selectedEvent._id === event._id;
+    const channelIcons = getChannelIconsFromCommsChl(event.commsChl);
+    const statusBadge = event.isActive ?
+        '<span class="status-badge status-active">Active</span>' :
+        '<span class="status-badge status-inactive">Inactive</span>';
+    const batchBadge = event.isBatch ?
+        '<span class="batch-badge">Batch</span>' : '';
+
+    return `
+        <button class="event-card ${isSelected ? 'event-card-selected' : ''}"
+                onclick='selectEventById("${event._id}")'>
+            <div class="event-card-header">
+                <div style="flex: 1; min-width: 0;">
+                    <h3 class="event-card-title">${event.eventName || event.name || 'Unnamed Event'}</h3>
+                    ${event.srcSys ? `<code class="event-card-type">${event.srcSys}</code>` : ''}
+                </div>
+                <div style="display: flex; gap: 6px; align-items: center;">
+                    ${statusBadge}
+                    ${batchBadge}
+                </div>
+            </div>
+
+            ${event.eventDesc ? `<p class="event-card-description">${event.eventDesc}</p>` : ''}
+
+            <div class="event-card-footer">
+                <div class="event-card-channels">
+                    ${channelIcons}
+                </div>
+            </div>
+
+            ${isSelected ? '<div class="event-card-indicator"></div>' : ''}
+        </button>
+    `;
+}
+
+// Get channel icons HTML from commsChl array
+function getChannelIconsFromCommsChl(commsChl) {
+    if (!commsChl || !Array.isArray(commsChl)) return '';
+
+    const icons = {
+        EMAIL: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" /></svg>',
+        PUSH: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 006 3.75v16.5a2.25 2.25 0 002.25 2.25h7.5A2.25 2.25 0 0018 20.25V3.75a2.25 2.25 0 00-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3" /></svg>',
+        SMS: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" /></svg>',
+        IN_APP: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" /></svg>',
+        INAPP: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" /></svg>'
+    };
+
+    return commsChl.slice(0, 4).map(channel => `
+        <div class="channel-icon channel-icon-${channel.toLowerCase().replace('_', '')}" title="${channel}">
+            ${icons[channel] || icons.IN_APP}
+        </div>
+    `).join('');
+}
+
+// Get channel icons HTML (legacy support)
+function getChannelIcons(channels) {
+    if (!channels) return '';
+
+    const icons = {
+        EMAIL: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" /></svg>',
+        PUSH: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 006 3.75v16.5a2.25 2.25 0 002.25 2.25h7.5A2.25 2.25 0 0018 20.25V3.75a2.25 2.25 0 00-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3" /></svg>',
+        SMS: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" /></svg>',
+        INAPP: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" /></svg>'
+    };
+
+    const enabledChannels = Object.entries(channels)
+        .filter(([_, config]) => config.enabled)
+        .slice(0, 4);
+
+    return enabledChannels.map(([channel]) => `
+        <div class="channel-icon channel-icon-${channel.toLowerCase()}" title="${channel}">
+            ${icons[channel] || icons.INAPP}
+        </div>
+    `).join('');
+}
+
+// Get priority class
+function getPriorityClass(priority) {
+    return priority || 'low';
+}
+
+// Select event by ID
+function selectEventById(id) {
+    console.log('selectEventById called with id:', id);
+    console.log('displayedEvents:', displayedEvents);
+    const event = displayedEvents.find(e => e._id === id);
+    console.log('Found event:', event);
+    if (event) {
+        selectEvent(event);
+    } else {
+        console.error('Event not found with id:', id);
+    }
+}
+
+// Select event
+function selectEvent(event) {
+    console.log('selectEvent called with event:', event);
+    selectedEvent = event;
+    renderEvents();
+    renderEventDetail(event);
+    openModal();
+    console.log('Modal should now be open');
+}
+
+// Render event detail
+function renderEventDetail(event) {
+    const detailContent = document.getElementById('modalContent');
+
+    const eventName = event.eventName || event.name || 'Unnamed Event';
+    const eventDesc = event.eventDesc || event.description || '';
+    const srcSys = event.srcSys || '';
+    const statusBadge = event.isActive ?
+        '<span class="event-badge badge-active">Active</span>' :
+        '<span class="event-badge badge-inactive">Inactive</span>';
+    const batchBadge = event.isBatch ?
+        '<span class="event-badge badge-batch">Batch Processing</span>' :
+        '<span class="event-badge badge-realtime">Real-time</span>';
+
+    detailContent.innerHTML = `
+        <!-- Event Name and Description -->
+        <div class="event-detail-header">
+            ${srcSys ? `<code class="event-type-code">${srcSys}</code>` : ''}
+            <h1 class="event-detail-title">${eventName}</h1>
+            ${eventDesc ? `<p class="event-detail-description">${eventDesc}</p>` : ''}
+
+            <div class="event-detail-badges">
+                ${statusBadge}
+                ${batchBadge}
+                ${event.commsChl && event.commsChl.length > 0 ? `<span class="event-badge badge-channels">${event.commsChl.length} Channel${event.commsChl.length !== 1 ? 's' : ''}</span>` : ''}
+            </div>
+        </div>
+
+        <!-- Channel Sections (collapsible, only first one expanded) -->
+        ${event.templates && event.commsChl ? renderChannelSectionsNew(event) : ''}
+    `;
+}
+
+// Render channel sections (new structure with specified order)
+function renderChannelSectionsNew(event) {
+    const commsChl = event.commsChl;
+    if (!commsChl || !Array.isArray(commsChl)) return '';
+
+    const channelHtml = commsChl.map((channelType, index) => {
+        const isExpanded = index === 0; // Only first channel expanded by default
+        return renderSingleChannelSection(channelType, event, isExpanded);
+    }).join('');
+
+    return channelHtml;
+}
+
+// Render a single channel section with all details in specified order
+function renderSingleChannelSection(channelType, event, isExpanded) {
+    const templates = event.templates || {};
+    const templateText = templates[channelType] ? templates[channelType].templateText : '';
+    const enrichCfg = templates.enrichCfg || {};
+    const commonEnrich = enrichCfg.COMMON || {};
+    const channelEnrich = enrichCfg[channelType] || {};
+    const dispCfg = templates.dispCfg || {};
+    const dispatchConfig = dispCfg[channelType] || {};
+
+    const sectionId = `channel-${channelType}`;
+    const iconClass = `channel-box-icon-${channelType.toLowerCase().replace('_', '')}`;
+
+    return `
+        <div class="detail-section" style="margin-bottom: 16px;">
+            <button class="section-header" onclick="toggleSection('${sectionId}')">
+                <div class="section-header-left">
+                    <div class="channel-box-icon ${iconClass}" style="padding: 8px; border-radius: 8px;">
+                        ${getChannelIconSvg(channelType)}
+                    </div>
+                    <h2 class="section-title">${channelType}</h2>
+                </div>
+                <div class="section-chevron ${isExpanded ? '' : 'rotated'}" id="chevron-${sectionId}">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                    </svg>
+                </div>
+            </button>
+            <div class="section-content ${isExpanded ? '' : 'collapsed'}" id="section-${sectionId}">
+                <!-- 1. Sample Rendered Template (for SMS, PUSH, IN_APP only) -->
+                ${['SMS', 'PUSH', 'IN_APP'].includes(channelType) && templateText ? renderSampleRenderedTemplate(templateText, channelType) : ''}
+
+                <!-- 2. Template with Parameters -->
+                ${templateText ? renderTemplateWithParameters(templateText, channelType) : ''}
+
+                <!-- 3. Enrichment Handler Mapping -->
+                ${renderEnrichmentHandlerMapping(commonEnrich, channelEnrich, channelType)}
+
+                <!-- 4. Dispatcher Handler Mapping -->
+                ${dispatchConfig.vendorType ? renderDispatcherHandlerMapping(dispatchConfig, channelType) : ''}
+            </div>
+        </div>
+    `;
+}
+
+// Render sample rendered template (mock data for demonstration)
+function renderSampleRenderedTemplate(templateText, channelType) {
+    // Generate sample data by replacing template variables
+    const sampleData = {
+        userName: 'John Doe',
+        firstName: 'John',
+        companyName: 'Acme Corp',
+        activationLink: 'https://app.example.com/activate/abc123',
+        currency: 'USD',
+        amount: '99.99',
+        transactionId: 'TXN-123456',
+        last4: '4242'
+    };
+
+    let renderedText = templateText;
+    Object.entries(sampleData).forEach(([key, value]) => {
+        renderedText = renderedText.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'g'), value);
+    });
+
+    return `
+        <div style="margin-bottom: 20px;">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 16px; height: 16px; color: #10b981;">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <h4 style="font-size: 14px; font-weight: 600; color: #1e293b;">Sample Rendered Template</h4>
+            </div>
+            <div style="padding: 16px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px;">
+                <div style="font-size: 14px; color: #047857; line-height: 1.6; white-space: pre-wrap;">${renderedText}</div>
+            </div>
+        </div>
+    `;
+}
+
+// Render template with parameters
+function renderTemplateWithParameters(templateText, channelType) {
+    return `
+        <div style="margin-bottom: 20px;">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 16px; height: 16px; color: #7c3aed;">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5" />
+                </svg>
+                <h4 style="font-size: 14px; font-weight: 600; color: #1e293b;">Template with Parameters</h4>
+            </div>
+            <div class="template-box template-original">
+                <button class="template-copy-btn" onclick="copyTemplate(this, '${templateText.replace(/'/g, "\\'")}')">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
+                    </svg>
+                </button>
+                <code class="template-code">${highlightTemplateVariables(templateText)}</code>
+            </div>
+        </div>
+    `;
+}
+
+// Render enrichment handler mapping table
+function renderEnrichmentHandlerMapping(commonEnrich, channelEnrich, channelType) {
+    const hasCommon = Object.keys(commonEnrich).length > 0;
+    const hasChannel = Object.keys(channelEnrich).length > 0;
+
+    if (!hasCommon && !hasChannel) return '';
+
+    return `
+        <div style="margin-bottom: 20px;">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 16px; height: 16px; color: #d97706;">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" />
+                </svg>
+                <h4 style="font-size: 14px; font-weight: 600; color: #1e293b;">Enrichment Handler Mapping</h4>
+            </div>
+
+            ${hasCommon ? `
+                <div style="margin-bottom: 16px;">
+                    <div style="font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em;">Common Handlers</div>
+                    <div style="background: #fef3c7; border: 1px solid #fbbf24; border-radius: 8px; overflow: hidden;">
+                        <table style="width: 100%; border-collapse: collapse;">
+                            <thead>
+                                <tr style="background: #fbbf24;">
+                                    <th style="padding: 8px 12px; text-align: left; font-size: 12px; font-weight: 600; color: #78350f;">Handler Key</th>
+                                    <th style="padding: 8px 12px; text-align: left; font-size: 12px; font-weight: 600; color: #78350f;">Method</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${Object.entries(commonEnrich).map(([key, value]) => `
+                                    <tr style="border-top: 1px solid #fde68a;">
+                                        <td style="padding: 8px 12px; font-size: 12px; font-family: 'Courier New', monospace; color: #92400e;">${key}</td>
+                                        <td style="padding: 8px 12px; font-size: 12px; font-family: 'Courier New', monospace; color: #92400e; font-weight: 600;">${value}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            ` : ''}
+
+            ${hasChannel ? `
+                <div>
+                    <div style="font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em;">${channelType}-Specific Handlers</div>
+                    <div style="background: #f0f3ff; border: 1px solid #c4b5fd; border-radius: 8px; overflow: hidden;">
+                        <table style="width: 100%; border-collapse: collapse;">
+                            <thead>
+                                <tr style="background: #c4b5fd;">
+                                    <th style="padding: 8px 12px; text-align: left; font-size: 12px; font-weight: 600; color: #5b21b6;">Handler Key</th>
+                                    <th style="padding: 8px 12px; text-align: left; font-size: 12px; font-weight: 600; color: #5b21b6;">Method</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${Object.entries(channelEnrich).map(([key, value]) => `
+                                    <tr style="border-top: 1px solid #ddd6fe;">
+                                        <td style="padding: 8px 12px; font-size: 12px; font-family: 'Courier New', monospace; color: #5b21b6;">${key}</td>
+                                        <td style="padding: 8px 12px; font-size: 12px; font-family: 'Courier New', monospace; color: #5b21b6; font-weight: 600;">${value}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            ` : ''}
+        </div>
+    `;
+}
+
+// Render dispatcher handler mapping
+function renderDispatcherHandlerMapping(dispatchConfig, channelType) {
+    const vendorLogos = {
+        'SendGrid': '📧',
+        'Amazon SES': '📬',
+        'Mailgun': '✉️',
+        'Firebase Cloud Messaging': '🔥',
+        'OneSignal': '🔔',
+        'Airship': '✈️',
+        'Twilio': '📱',
+        'MessageBird': '🐦',
+        'Nexmo': '💬',
+        'Internal Notification Service': '🔌'
+    };
+
+    const logo = vendorLogos[dispatchConfig.vendorType] || '📡';
+
+    return `
+        <div style="margin-bottom: 20px;">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 16px; height: 16px; color: #2563eb;">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+                </svg>
+                <h4 style="font-size: 14px; font-weight: 600; color: #1e293b;">Dispatcher Handler Mapping</h4>
+            </div>
+
+            <div class="dispatcher-info">
+                <div class="dispatcher-vendor">
+                    <div class="vendor-logo">${logo}</div>
+                    <div class="vendor-details">
+                        <div class="vendor-label">Dispatcher Vendor</div>
+                        <div class="vendor-name">${dispatchConfig.vendorType}</div>
+                    </div>
+                    <div class="vendor-status">
+                        <div class="status-dot"></div>
+                        <span class="status-text">Configured</span>
+                    </div>
+                </div>
+            </div>
+
+            ${dispatchConfig.preProcessors && dispatchConfig.preProcessors.length > 0 ? `
+                <div class="processors-section">
+                    <div class="processors-header processors-header-blue">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
+                        </svg>
+                        <h5 class="processors-title">Pre-processors (${dispatchConfig.preProcessors.length})</h5>
+                    </div>
+                    <div class="processors-list">
+                        ${dispatchConfig.preProcessors.map((p, i) => `
+                            <div class="processor-item processor-item-blue">
+                                <div class="processor-number processor-number-blue">${i + 1}</div>
+                                <div class="processor-arrow processor-arrow-blue">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                                    </svg>
+                                </div>
+                                <code class="processor-name processor-name-blue">${p}</code>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            ` : ''}
+
+            ${dispatchConfig.postProcessors && dispatchConfig.postProcessors.length > 0 ? `
+                <div class="processors-section">
+                    <div class="processors-header processors-header-green">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <h5 class="processors-title">Post-processors (${dispatchConfig.postProcessors.length})</h5>
+                    </div>
+                    <div class="processors-list">
+                        ${dispatchConfig.postProcessors.map((p, i) => `
+                            <div class="processor-item processor-item-green">
+                                <div class="processor-number processor-number-green">${i + 1}</div>
+                                <div class="processor-arrow processor-arrow-green">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                                    </svg>
+                                </div>
+                                <code class="processor-name processor-name-green">${p}</code>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            ` : ''}
+        </div>
+    `;
+}
+
+// Render common enrichment with new structure
+function renderCommonEnrichmentNew(commonEnrichment) {
+    const count = Object.keys(commonEnrichment).length;
+
+    return `
+        <div class="detail-section">
+            <button class="section-header" onclick="toggleSection('commonEnrichment')">
+                <div class="section-header-left">
+                    <div class="section-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" />
+                        </svg>
+                    </div>
+                    <h2 class="section-title">Common Enrichment Configuration</h2>
+                </div>
+                <div class="section-chevron" id="chevron-commonEnrichment">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                    </svg>
+                </div>
+            </button>
+            <div class="section-content" id="section-commonEnrichment">
+                <div style="background: #fef3c7; border: 1px solid #fbbf24; border-radius: 8px; padding: 12px; margin-bottom: 12px;">
+                    <p style="font-size: 12px; color: #78350f;">
+                        <span style="font-weight: 600;">${count} handler${count !== 1 ? 's' : ''}</span> configured for common enrichment across all channels
+                    </p>
+                </div>
+                ${Object.entries(commonEnrichment).map(([handler, method]) => renderHandlerField(handler, method)).join('')}
+            </div>
+        </div>
+    `;
+}
+
+// Render handler field
+function renderHandlerField(handler, method) {
+    return `
+        <div class="enrichment-field">
+            <code class="enrichment-key">${handler}</code>
+            <div class="enrichment-value">
+                <div class="enrichment-handler">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 14.25h13.5m-13.5 0a3 3 0 01-3-3m3 3a3 3 0 100 6h13.5a3 3 0 100-6m-16.5-3a3 3 0 013-3h13.5a3 3 0 013 3m-19.5 0a4.5 4.5 0 01.9-2.7L5.737 5.1a3.375 3.375 0 012.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 01.9 2.7m0 0a3 3 0 01-3 3m0 3h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008zm-3 6h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008z" />
+                    </svg>
+                    <code>${method}</code>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+// Render common enrichment (legacy support)
+function renderCommonEnrichment(enrichment) {
+    const count = Object.keys(enrichment).length;
+
+    return `
+        <div class="detail-section">
+            <button class="section-header" onclick="toggleSection('commonEnrichment')">
+                <div class="section-header-left">
+                    <div class="section-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" />
+                        </svg>
+                    </div>
+                    <h2 class="section-title">Common Enrichment</h2>
+                </div>
+                <div class="section-chevron" id="chevron-commonEnrichment">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                    </svg>
+                </div>
+            </button>
+            <div class="section-content" id="section-commonEnrichment">
+                <div style="background: #fef3c7; border: 1px solid #fbbf24; border-radius: 8px; padding: 12px; margin-bottom: 12px;">
+                    <p style="font-size: 12px; color: #78350f;">
+                        <span style="font-weight: 600;">${count} global variable${count !== 1 ? 's' : ''}</span> available across all channels
+                    </p>
+                </div>
+                ${Object.entries(enrichment).map(([key, value]) => renderEnrichmentField(key, value)).join('')}
+            </div>
+        </div>
+    `;
+}
+
+// Render enrichment field
+function renderEnrichmentField(key, value) {
+    const isEnriched = value && typeof value === 'string' && value.startsWith('@');
+
+    if (isEnriched) {
+        const match = value.match(/@([^:]+):(.+)/);
+        if (match) {
+            const handler = match[1];
+            const variable = match[2];
+
+            return `
+                <div class="enrichment-field">
+                    <code class="enrichment-key">${key}</code>
+                    <div class="enrichment-value">
+                        <div class="enrichment-handler">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 14.25h13.5m-13.5 0a3 3 0 01-3-3m3 3a3 3 0 100 6h13.5a3 3 0 100-6m-16.5-3a3 3 0 013-3h13.5a3 3 0 013 3m-19.5 0a4.5 4.5 0 01.9-2.7L5.737 5.1a3.375 3.375 0 012.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 01.9 2.7m0 0a3 3 0 01-3 3m0 3h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008zm-3 6h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008z" />
+                            </svg>
+                            <code>${handler}</code>
+                        </div>
+                        <div class="enrichment-arrow">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                            </svg>
+                        </div>
+                        <div class="enrichment-variable">
+                            <code>${variable}</code>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+    }
+
+    return `
+        <div class="enrichment-field">
+            <code class="enrichment-key">${key}</code>
+            <code style="font-size: 12px; color: #64748b; font-family: 'Courier New', monospace; padding: 2px 8px; background: #e2e8f0; border-radius: 4px;">
+                ${JSON.stringify(value)}
+            </code>
+        </div>
+    `;
+}
+
+// Render channels with new structure
+function renderChannelsNew(event) {
+    const commsChl = event.commsChl;
+    if (!commsChl || !Array.isArray(commsChl)) return '';
+
+    const channelHtml = commsChl.map(channelType => {
+        return renderChannelNew(channelType, event);
+    }).join('');
+
+    return `
+        <div class="detail-section">
+            <button class="section-header" onclick="toggleSection('channels')">
+                <div class="section-header-left">
+                    <div class="section-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z" />
+                        </svg>
+                    </div>
+                    <h2 class="section-title">Channel Configuration</h2>
+                </div>
+                <div class="section-chevron" id="chevron-channels">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                    </svg>
+                </div>
+            </button>
+            <div class="section-content" id="section-channels">
+                ${channelHtml}
+            </div>
+        </div>
+    `;
+}
+
+// Render individual channel with new structure
+function renderChannelNew(type, event) {
+    const iconClass = `channel-box-icon-${type.toLowerCase().replace('_', '')}`;
+    const templates = event.templates || {};
+    const templateText = templates[type] ? templates[type].templateText : '';
+    const enrichCfg = templates.enrichCfg || {};
+    const channelEnrich = enrichCfg[type] || {};
+    const dispCfg = templates.dispCfg || {};
+    const dispatchConfig = dispCfg[type] || {};
+
+    return `
+        <div class="channel-box">
+            <div class="channel-box-header">
+                <div class="channel-box-icon ${iconClass}">
+                    ${getChannelIconSvg(type)}
+                </div>
+                <h3 class="channel-box-name">${type}</h3>
+                <div class="channel-enabled-badge">
+                    <div class="channel-enabled-dot"></div>
+                    <span class="channel-enabled-text">Active</span>
+                </div>
+            </div>
+
+            ${dispatchConfig.vendorType ? renderDispatcherNew(dispatchConfig) : ''}
+            ${Object.keys(channelEnrich).length > 0 ? renderChannelEnrichmentNew(channelEnrich, type) : ''}
+            ${templateText ? renderTemplateNew(templateText, type) : ''}
+        </div>
+    `;
+}
+
+// Render dispatcher with new structure
+function renderDispatcherNew(dispatchConfig) {
+    const vendorLogos = {
+        'SendGrid': '📧',
+        'Amazon SES': '📬',
+        'Mailgun': '✉️',
+        'Firebase Cloud Messaging': '🔥',
+        'OneSignal': '🔔',
+        'Airship': '✈️',
+        'Twilio': '📱',
+        'MessageBird': '🐦',
+        'Nexmo': '💬',
+        'Internal Notification Service': '🔌'
+    };
+
+    const logo = vendorLogos[dispatchConfig.vendorType] || '📡';
+
+    return `
+        <div class="dispatcher-info">
+            <div class="dispatcher-vendor">
+                <div class="vendor-logo">${logo}</div>
+                <div class="vendor-details">
+                    <div class="vendor-label">Dispatcher Vendor</div>
+                    <div class="vendor-name">${dispatchConfig.vendorType}</div>
+                </div>
+                <div class="vendor-status">
+                    <div class="status-dot"></div>
+                    <span class="status-text">Configured</span>
+                </div>
+            </div>
+        </div>
+
+        ${dispatchConfig.preProcessors && dispatchConfig.preProcessors.length > 0 ? `
+            <div class="processors-section">
+                <div class="processors-header processors-header-blue">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
+                    </svg>
+                    <h5 class="processors-title">Pre-processors (${dispatchConfig.preProcessors.length})</h5>
+                </div>
+                <div class="processors-list">
+                    ${dispatchConfig.preProcessors.map((p, i) => `
+                        <div class="processor-item processor-item-blue">
+                            <div class="processor-number processor-number-blue">${i + 1}</div>
+                            <div class="processor-arrow processor-arrow-blue">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                                </svg>
+                            </div>
+                            <code class="processor-name processor-name-blue">${p}</code>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        ` : ''}
+
+        ${dispatchConfig.postProcessors && dispatchConfig.postProcessors.length > 0 ? `
+            <div class="processors-section">
+                <div class="processors-header processors-header-green">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <h5 class="processors-title">Post-processors (${dispatchConfig.postProcessors.length})</h5>
+                </div>
+                <div class="processors-list">
+                    ${dispatchConfig.postProcessors.map((p, i) => `
+                        <div class="processor-item processor-item-green">
+                            <div class="processor-number processor-number-green">${i + 1}</div>
+                            <div class="processor-arrow processor-arrow-green">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                                </svg>
+                            </div>
+                            <code class="processor-name processor-name-green">${p}</code>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        ` : ''}
+    `;
+}
+
+// Render channel enrichment with new structure
+function renderChannelEnrichmentNew(enrichment, channelType) {
+    const count = Object.keys(enrichment).length;
+
+    return `
+        <div style="margin-top: 20px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <div style="padding: 6px; border-radius: 8px; background: #d97706;">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 16px; height: 16px; color: white;">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" />
+                        </svg>
+                    </div>
+                    <h4 style="font-size: 14px; font-weight: 600; color: #1e293b;">${channelType} Enrichment</h4>
+                </div>
+                <div style="padding: 4px 10px; border-radius: 6px; background: #fef3c7; border: 1px solid #fbbf24;">
+                    <span style="font-size: 12px; font-weight: 600; color: #78350f;">
+                        ${count} handler${count !== 1 ? 's' : ''}
+                    </span>
+                </div>
+            </div>
+            ${Object.entries(enrichment).map(([handler, method]) => renderHandlerField(handler, method)).join('')}
+        </div>
+    `;
+}
+
+// Render template with new structure
+function renderTemplateNew(templateText, channelType) {
+    return `
+        <div style="margin-top: 20px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <div style="padding: 6px; border-radius: 8px; background: #7c3aed;">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 16px; height: 16px; color: white;">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5" />
+                        </svg>
+                    </div>
+                    <h4 style="font-size: 14px; font-weight: 600; color: #1e293b;">Message Template</h4>
+                </div>
+            </div>
+
+            <div class="template-box template-original">
+                <button class="template-copy-btn" onclick="copyTemplate(this, '${templateText.replace(/'/g, "\\'")}')">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
+                    </svg>
+                </button>
+                <code class="template-code">${highlightTemplateVariables(templateText)}</code>
+            </div>
+        </div>
+    `;
+}
+
+// Render channels (legacy support)
+function renderChannels(event) {
+    const channels = event.channels;
+    if (!channels) return '';
+
+    const channelHtml = Object.entries(channels).map(([type, config]) => {
+        if (!config.enabled) {
+            return `
+                <div style="padding: 16px; background: #f8fafc; border: 2px dashed #cbd5e1; border-radius: 8px; color: #64748b; font-size: 14px; margin-bottom: 16px;">
+                    ${type} - Disabled
+                </div>
+            `;
+        }
+
+        return renderChannel(type, config, event);
+    }).join('');
+
+    return `
+        <div class="detail-section">
+            <button class="section-header" onclick="toggleSection('channels')">
+                <div class="section-header-left">
+                    <div class="section-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z" />
+                        </svg>
+                    </div>
+                    <h2 class="section-title">Channels</h2>
+                </div>
+                <div class="section-chevron" id="chevron-channels">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                    </svg>
+                </div>
+            </button>
+            <div class="section-content" id="section-channels">
+                ${channelHtml}
+            </div>
+        </div>
+    `;
+}
+
+// Render individual channel
+function renderChannel(type, config, event) {
+    const iconClass = `channel-box-icon-${type.toLowerCase()}`;
+
+    return `
+        <div class="channel-box">
+            <div class="channel-box-header">
+                <div class="channel-box-icon ${iconClass}">
+                    ${getChannelIconSvg(type)}
+                </div>
+                <h3 class="channel-box-name">${type}</h3>
+                <div class="channel-enabled-badge">
+                    <div class="channel-enabled-dot"></div>
+                    <span class="channel-enabled-text">Enabled</span>
+                </div>
+            </div>
+
+            ${config.dispatcher ? renderDispatcher(config.dispatcher) : ''}
+            ${config.enrichment ? renderChannelEnrichment(config.enrichment) : ''}
+            ${config.template && event.templateExamples && event.templateExamples[type] ? renderTemplate(config.template, config.variables, event.templateExamples[type]) : ''}
+        </div>
+    `;
+}
+
+// Get channel icon SVG
+function getChannelIconSvg(type) {
+    const icons = {
+        EMAIL: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" /></svg>',
+        PUSH: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 006 3.75v16.5a2.25 2.25 0 002.25 2.25h7.5A2.25 2.25 0 0018 20.25V3.75a2.25 2.25 0 00-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3" /></svg>',
+        SMS: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" /></svg>',
+        INAPP: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" /></svg>'
+    };
+    return icons[type] || icons.INAPP;
+}
+
+// Render dispatcher
+function renderDispatcher(dispatcher) {
+    const vendorLogos = {
+        'SendGrid': '📧',
+        'Amazon SES': '📬',
+        'Mailgun': '✉️',
+        'Firebase Cloud Messaging': '🔥',
+        'OneSignal': '🔔',
+        'Airship': '✈️',
+        'Twilio': '📱',
+        'MessageBird': '🐦',
+        'Nexmo': '💬',
+        'Internal Notification Service': '🔌'
+    };
+
+    const logo = vendorLogos[dispatcher.vendorName] || '📡';
+
+    return `
+        <div class="dispatcher-info">
+            <div class="dispatcher-vendor">
+                <div class="vendor-logo">${logo}</div>
+                <div class="vendor-details">
+                    <div class="vendor-label">Vendor</div>
+                    <div class="vendor-name">${dispatcher.vendorName}</div>
+                </div>
+                <div class="vendor-status">
+                    <div class="status-dot"></div>
+                    <span class="status-text">Active</span>
+                </div>
+            </div>
+            <div class="vendor-handler">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 14.25h13.5m-13.5 0a3 3 0 01-3-3m3 3a3 3 0 100 6h13.5a3 3 0 100-6m-16.5-3a3 3 0 013-3h13.5a3 3 0 013 3m-19.5 0a4.5 4.5 0 01.9-2.7L5.737 5.1a3.375 3.375 0 012.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 01.9 2.7m0 0a3 3 0 01-3 3m0 3h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008zm-3 6h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008z" />
+                </svg>
+                <code>${dispatcher.vendorHandler}</code>
+            </div>
+        </div>
+
+        ${dispatcher.preProcessors && dispatcher.preProcessors.length > 0 ? `
+            <div class="processors-section">
+                <div class="processors-header processors-header-blue">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
+                    </svg>
+                    <h5 class="processors-title">Pre-processors (${dispatcher.preProcessors.length})</h5>
+                </div>
+                <div class="processors-list">
+                    ${dispatcher.preProcessors.map((p, i) => `
+                        <div class="processor-item processor-item-blue">
+                            <div class="processor-number processor-number-blue">${i + 1}</div>
+                            <div class="processor-arrow processor-arrow-blue">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                                </svg>
+                            </div>
+                            <code class="processor-name processor-name-blue">${p}</code>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        ` : ''}
+
+        ${dispatcher.postProcessors && dispatcher.postProcessors.length > 0 ? `
+            <div class="processors-section">
+                <div class="processors-header processors-header-green">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <h5 class="processors-title">Post-processors (${dispatcher.postProcessors.length})</h5>
+                </div>
+                <div class="processors-list">
+                    ${dispatcher.postProcessors.map((p, i) => `
+                        <div class="processor-item processor-item-green">
+                            <div class="processor-number processor-number-green">${i + 1}</div>
+                            <div class="processor-arrow processor-arrow-green">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                                </svg>
+                            </div>
+                            <code class="processor-name processor-name-green">${p}</code>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        ` : ''}
+    `;
+}
+
+// Render channel enrichment
+function renderChannelEnrichment(enrichment) {
+    const count = Object.keys(enrichment).length;
+
+    return `
+        <div style="margin-top: 20px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <div style="padding: 6px; border-radius: 8px; background: #d97706;">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 16px; height: 16px; color: white;">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" />
+                        </svg>
+                    </div>
+                    <h4 style="font-size: 14px; font-weight: 600; color: #1e293b;">Channel Enrichment</h4>
+                </div>
+                <div style="padding: 4px 10px; border-radius: 6px; background: #fef3c7; border: 1px solid #fbbf24;">
+                    <span style="font-size: 12px; font-weight: 600; color: #78350f;">
+                        ${count} ${count === 1 ? 'var' : 'vars'}
+                    </span>
+                </div>
+            </div>
+            ${Object.entries(enrichment).map(([key, value]) => renderEnrichmentField(key, value)).join('')}
+        </div>
+    `;
+}
+
+// Render template
+function renderTemplate(template, variables, examples) {
+    return `
+        <div style="margin-top: 20px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <div style="padding: 6px; border-radius: 8px; background: #7c3aed;">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 16px; height: 16px; color: white;">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5" />
+                        </svg>
+                    </div>
+                    <h4 style="font-size: 14px; font-weight: 600; color: #1e293b;">Message Template</h4>
+                </div>
+                ${variables && variables.length > 0 ? `
+                    <div style="padding: 4px 10px; border-radius: 6px; background: #f0f3ff; border: 1px solid #c4b5fd;">
+                        <span style="font-size: 12px; font-weight: 600; color: #5b21b6;">
+                            ${variables.length} ${variables.length === 1 ? 'var' : 'vars'}
+                        </span>
+                    </div>
+                ` : ''}
+            </div>
+
+            <div class="template-toggle">
+                <button class="toggle-btn toggle-btn-active" onclick="switchTemplateView(this, 'original')">Template</button>
+                <button class="toggle-btn" onclick="switchTemplateView(this, 'populated')">Preview</button>
+            </div>
+
+            <div class="template-box template-original">
+                <button class="template-copy-btn" onclick="copyTemplate(this, '${template.replace(/'/g, "\\'")}')">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
+                    </svg>
+                </button>
+                <code class="template-code">${highlightTemplateVariables(template)}</code>
+            </div>
+
+            <div class="template-box template-preview" style="display: none;">
+                <button class="template-copy-btn" onclick="copyTemplate(this, '${examples.populated.replace(/'/g, "\\'")}')">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
+                    </svg>
+                </button>
+                <div class="template-preview-text">${examples.populated}</div>
+            </div>
+        </div>
+    `;
+}
+
+// Highlight template variables
+function highlightTemplateVariables(template) {
+    return template.replace(/\{\{([^}]+)\}\}/g, '<span class="template-variable">{{$1}}</span>');
+}
+
+// Switch template view
+function switchTemplateView(btn, view) {
+    const parent = btn.closest('div').parentElement;
+    const buttons = parent.querySelectorAll('.toggle-btn');
+    const originalBox = parent.querySelector('.template-original');
+    const previewBox = parent.querySelector('.template-preview');
+
+    buttons.forEach(b => b.classList.remove('toggle-btn-active'));
+    btn.classList.add('toggle-btn-active');
+
+    if (view === 'original') {
+        originalBox.style.display = 'block';
+        previewBox.style.display = 'none';
+    } else {
+        originalBox.style.display = 'none';
+        previewBox.style.display = 'block';
+    }
+}
+
+// Copy template to clipboard
+function copyTemplate(btn, text) {
+    navigator.clipboard.writeText(text);
+    const svg = btn.innerHTML;
+    btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>';
+    setTimeout(() => {
+        btn.innerHTML = svg;
+    }, 2000);
+}
+
+// Render notes
+function renderNotes(event) {
+    return `
+        <div class="detail-section">
+            <button class="section-header" onclick="toggleSection('notes')">
+                <div class="section-header-left">
+                    <div class="section-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 18v-5.25m0 0a6.01 6.01 0 001.5-.189m-1.5.189a6.01 6.01 0 01-1.5-.189m3.75 7.478a12.06 12.06 0 01-4.5 0m3.75 2.383a14.406 14.406 0 01-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 10-7.517 0c.85.493 1.509 1.333 1.509 2.316V18" />
+                        </svg>
+                    </div>
+                    <h2 class="section-title">Important Information</h2>
+                </div>
+                <div class="section-chevron" id="chevron-notes">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                    </svg>
+                </div>
+            </button>
+            <div class="section-content" id="section-notes">
+                ${event.warnings && event.warnings.length > 0 ? `
+                    <div class="warnings-box">
+                        <div class="warnings-content">
+                            <svg class="warning-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                            </svg>
+                            <div class="warnings-list">
+                                <div class="warnings-title">Warnings</div>
+                                <ul>
+                                    ${event.warnings.map(w => `<li>${w}</li>`).join('')}
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                ` : ''}
+
+                ${event.notes && event.notes.length > 0 ? `
+                    <div class="notes-box">
+                        <div class="notes-content">
+                            <svg class="notes-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 18v-5.25m0 0a6.01 6.01 0 001.5-.189m-1.5.189a6.01 6.01 0 01-1.5-.189m3.75 7.478a12.06 12.06 0 01-4.5 0m3.75 2.383a14.406 14.406 0 01-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 10-7.517 0c.85.493 1.509 1.333 1.509 2.316V18" />
+                            </svg>
+                            <div class="notes-list">
+                                <div class="notes-title">Notes</div>
+                                <ul>
+                                    ${event.notes.map(n => `<li>${n}</li>`).join('')}
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                ` : ''}
+            </div>
+        </div>
+    `;
+}
+
+// Toggle section
+function toggleSection(sectionId) {
+    const content = document.getElementById(`section-${sectionId}`);
+    const chevron = document.getElementById(`chevron-${sectionId}`);
+
+    if (content.classList.contains('collapsed')) {
+        content.classList.remove('collapsed');
+        if (chevron) chevron.classList.remove('rotated');
+    } else {
+        content.classList.add('collapsed');
+        if (chevron) chevron.classList.add('rotated');
+    }
+}
+
+// Open modal
+function openModal() {
+    console.log('openModal called');
+    const modal = document.getElementById('eventModal');
+    console.log('Modal element:', modal);
+    if (modal) {
+        modal.classList.add('active');
+        document.body.style.overflow = 'hidden'; // Prevent background scrolling
+        console.log('Modal classes:', modal.classList);
+    } else {
+        console.error('Modal element not found!');
+    }
+}
+
+// Close modal
+function closeModal(event) {
+    // If event is provided and it's not a click on the overlay, ignore
+    if (event && event.target.id !== 'eventModal') {
+        return;
+    }
+
+    const modal = document.getElementById('eventModal');
+    modal.classList.remove('active');
+    document.body.style.overflow = ''; // Restore scrolling
+    selectedEvent = null;
+    renderEvents();
+}
+
+// Toggle menu
+function toggleMenu(menuId) {
+    const subitems = document.getElementById(`subitems-${menuId}`);
+    const chevron = document.getElementById(`chevron-${menuId}`);
+
+    if (subitems.classList.contains('collapsed')) {
+        subitems.classList.remove('collapsed');
+    } else {
+        subitems.classList.add('collapsed');
+    }
+}
+
+// Navigate to view
+function navigate(viewId) {
+    // Hide all views
+    document.querySelectorAll('.view-container').forEach(view => {
+        view.classList.remove('view-active');
+    });
+
+    // Show selected view
+    const view = document.getElementById(`view-${viewId}`);
+    if (view) {
+        view.classList.add('view-active');
+    }
+
+    // Update nav items
+    document.querySelectorAll('.nav-item, .nav-subitem').forEach(item => {
+        item.classList.remove('nav-item-active', 'nav-subitem-active');
+    });
+
+    const navItem = document.querySelector(`[onclick="navigate('${viewId}')"]`);
+    if (navItem) {
+        navItem.classList.add(navItem.classList.contains('nav-item') ? 'nav-item-active' : 'nav-subitem-active');
+    }
+
+    // Close modal if navigating away from events
+    if (viewId !== 'events-configurations') {
+        closeModal();
+    }
+
+    // Load event flow diagram if navigating to event-flow
+    if (viewId === 'event-flow') {
+        loadEventFlowDiagram();
+    }
+}
+
+// Hide loading
+function hideLoading() {
+    const loadingEl = document.getElementById('loading');
+    const gridEl = document.getElementById('eventGrid');
+
+    loadingEl.style.display = 'none';
+    gridEl.style.display = 'grid';
+}
+
+// Toggle left navigation collapse
+function toggleLeftNav() {
+    isLeftNavCollapsed = !isLeftNavCollapsed;
+    const leftNav = document.getElementById('leftNav');
+    const collapseIcon = document.getElementById('leftNavCollapseIcon');
+
+    if (isLeftNavCollapsed) {
+        // Collapsed state - show chevron right icon (to expand)
+        leftNav.classList.add('left-nav-collapsed');
+        collapseIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />';
+    } else {
+        // Expanded state - show hamburger menu icon (to collapse)
+        leftNav.classList.remove('left-nav-collapsed');
+        collapseIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />';
+    }
+}
+
+// Load and render event flow diagram
+async function loadEventFlowDiagram() {
+    const flowContainer = document.getElementById('view-event-flow');
+
+    // Show loading state
+    flowContainer.innerHTML = '<div style="display: flex; justify-content: center; align-items: center; height: 100%; color: #64748b;">Loading event flow...</div>';
+
+    try {
+        // Fetch the WELCOME event as example
+        const response = await fetch('/api/events/1');
+        const event = await response.json();
+
+        if (event && !event.error) {
+            renderEventFlowDiagram(event, flowContainer);
+        } else {
+            flowContainer.innerHTML = '<div class="placeholder-view"><h2>Event not found</h2></div>';
+        }
+    } catch (error) {
+        console.error('Error loading event flow:', error);
+        flowContainer.innerHTML = '<div class="placeholder-view"><h2>Error loading event flow</h2></div>';
+    }
+}
+
+// Render event flow diagram
+function renderEventFlowDiagram(event, container) {
+    const eventName = event.eventName || 'Unnamed Event';
+    const eventDesc = event.eventDesc || '';
+    const srcSys = event.srcSys || 'Unknown';
+    const commsChl = event.commsChl || [];
+    const templates = event.templates || {};
+    const enrichCfg = templates.enrichCfg || {};
+    const dispCfg = templates.dispCfg || {};
+    const commonEnrich = enrichCfg.COMMON || {};
+
+    container.innerHTML = `
+        <div style="padding: 48px; max-width: 1600px; margin: 0 auto; background: linear-gradient(to bottom, #f8fafc 0%, #ffffff 100%); min-height: 100vh;">
+            <!-- Professional Header -->
+            <div style="margin-bottom: 56px; text-align: center;">
+                <div style="display: inline-flex; align-items: center; justify-content: center; gap: 20px; margin-bottom: 20px;">
+                    <div style="width: 56px; height: 56px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 16px; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 25px rgba(102,126,234,0.3);">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width: 32px; height: 32px; color: white;">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+                        </svg>
+                    </div>
+                    <div style="text-align: left;">
+                        <div style="font-size: 12px; font-weight: 600; letter-spacing: 2px; color: #64748b; text-transform: uppercase; margin-bottom: 6px;">Event Flow Visualization</div>
+                        <h1 style="font-size: 36px; font-weight: 800; color: #0f172a; margin: 0; letter-spacing: -0.8px;">${eventName}</h1>
+                    </div>
+                </div>
+                ${eventDesc ? `<p style="font-size: 15px; color: #64748b; max-width: 800px; margin: 16px auto 0; line-height: 1.7;">${eventDesc}</p>` : ''}
+                <div style="display: inline-flex; align-items: center; gap: 12px; margin-top: 20px; background: white; padding: 10px 24px; border-radius: 100px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); border: 1px solid #e2e8f0;">
+                    <div style="width: 8px; height: 8px; background: #10b981; border-radius: 50%; box-shadow: 0 0 0 3px rgba(16,185,129,0.2);"></div>
+                    <span style="font-size: 14px; font-weight: 600; color: #475569; letter-spacing: 0.3px;">Source System: ${srcSys}</span>
+                </div>
+            </div>
+
+            <!-- Flow Container with Timeline -->
+            <div style="position: relative;">
+                <!-- Vertical Timeline -->
+                <div style="position: absolute; left: 50%; top: 0; bottom: 120px; width: 4px; background: linear-gradient(to bottom, transparent 0%, #cbd5e1 10%, #94a3b8 50%, #cbd5e1 90%, transparent 100%); transform: translateX(-50%); border-radius: 100px; z-index: 1;"></div>
+
+                <!-- Stage 1: Event Trigger -->
+                <div style="margin-bottom: 72px; position: relative; z-index: 10;">
+                    <div style="text-align: center;">
+                        <div style="display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; background: white; border: 4px solid #667eea; border-radius: 50%; font-size: 18px; font-weight: 800; color: #667eea; margin-bottom: 24px; box-shadow: 0 6px 20px rgba(102,126,234,0.25); position: relative; z-index: 2;">
+                            <div style="position: absolute; inset: -12px; background: #667eea; opacity: 0.1; border-radius: 50%; animation: pulse 2s infinite;"></div>
+                            1
+                        </div>
+
+                        <div style="display: inline-block; background: white; border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.12), 0 0 0 1px rgba(0,0,0,0.03); overflow: hidden; max-width: 700px; width: 100%;">
+                            <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 32px 48px; position: relative; overflow: hidden;">
+                                <div style="position: absolute; top: -40px; right: -40px; width: 140px; height: 140px; background: rgba(255,255,255,0.08); border-radius: 50%;"></div>
+                                <div style="position: absolute; bottom: -50px; left: -50px; width: 160px; height: 160px; background: rgba(255,255,255,0.05); border-radius: 50%;"></div>
+                                <div style="position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 20px;">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width: 40px; height: 40px; color: white;">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+                                    </svg>
+                                    <div style="text-align: left;">
+                                        <div style="font-size: 12px; font-weight: 600; letter-spacing: 1.5px; color: rgba(255,255,255,0.85); text-transform: uppercase; margin-bottom: 6px;">Event Trigger</div>
+                                        <div style="font-size: 26px; font-weight: 800; color: white; letter-spacing: -0.5px;">${eventName}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div style="padding: 28px 48px; background: white;">
+                                <div style="display: flex; align-items: center; justify-content: center; gap: 32px;">
+                                    <div style="text-align: center;">
+                                        <div style="font-size: 12px; color: #94a3b8; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px;">Source System</div>
+                                        <div style="font-size: 18px; font-weight: 700; color: #0f172a; font-family: 'SF Mono', 'Monaco', 'Courier New', monospace; background: #f1f5f9; padding: 8px 16px; border-radius: 8px;">${srcSys}</div>
+                                    </div>
+                                    <div style="width: 2px; height: 50px; background: #e2e8f0;"></div>
+                                    <div style="text-align: center;">
+                                        <div style="font-size: 12px; color: #94a3b8; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px;">Channels</div>
+                                        <div style="font-size: 18px; font-weight: 700; color: #0f172a; display: flex; align-items: center; gap: 8px;">
+                                            <span style="font-size: 28px; font-weight: 800; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">${commsChl.length}</span>
+                                            <span>Active</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style="margin: 40px 0; display: flex; flex-direction: column; align-items: center; gap: 6px;">
+                            <div style="width: 3px; height: 20px; background: linear-gradient(to bottom, transparent, #cbd5e1);"></div>
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="3" stroke="currentColor" style="width: 28px; height: 28px; color: #94a3b8;">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 13.5L12 21m0 0l-7.5-7.5M12 21V3" />
+                            </svg>
+                            <div style="width: 3px; height: 20px; background: linear-gradient(to bottom, #cbd5e1, transparent);"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Stage 2: Common Enrichment -->
+                ${Object.keys(commonEnrich).length > 0 ? `
+                <div style="margin-bottom: 72px; position: relative; z-index: 10;">
+                    <div style="text-align: center;">
+                        <div style="display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; background: white; border: 4px solid #f59e0b; border-radius: 50%; font-size: 18px; font-weight: 800; color: #f59e0b; margin-bottom: 24px; box-shadow: 0 6px 20px rgba(245,158,11,0.25); position: relative;">
+                            <div style="position: absolute; inset: -12px; background: #f59e0b; opacity: 0.1; border-radius: 50%;"></div>
+                            2
+                        </div>
+
+                        <div style="display: inline-block; background: white; border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.12), 0 0 0 1px rgba(0,0,0,0.03); padding: 32px 48px; min-width: 500px;">
+                            <div style="display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 24px;">
+                                <div style="width: 32px; height: 32px; background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width: 20px; height: 20px; color: white;">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+                                    </svg>
+                                </div>
+                                <h3 style="font-size: 20px; font-weight: 700; color: #0f172a; margin: 0; letter-spacing: -0.3px;">Common Enrichment</h3>
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 12px;">
+                                ${Object.entries(commonEnrich).map(([key, value]) => `
+                                    <div style="display: flex; align-items: center; gap: 12px; background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); padding: 14px 20px; border-radius: 12px; border: 1px solid #fbbf24;">
+                                        <code style="font-size: 13px; color: #92400e; font-weight: 700; background: white; padding: 6px 12px; border-radius: 6px;">${key}</code>
+                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width: 18px; height: 18px; color: #d97706; flex-shrink: 0;">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                                        </svg>
+                                        <code style="font-size: 13px; color: #78350f; font-weight: 600; flex: 1;">${value}</code>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <div style="margin: 40px 0; display: flex; flex-direction: column; align-items: center; gap: 6px;">
+                            <div style="width: 3px; height: 20px; background: linear-gradient(to bottom, transparent, #cbd5e1);"></div>
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="3" stroke="currentColor" style="width: 28px; height: 28px; color: #94a3b8;">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 13.5L12 21m0 0l-7.5-7.5M12 21V3" />
+                            </svg>
+                            <div style="width: 3px; height: 20px; background: linear-gradient(to bottom, #cbd5e1, transparent);"></div>
+                        </div>
+                    </div>
+                </div>
+                ` : ''}
+
+                <!-- Stage 3: Channel Routing -->
+                <div style="margin-bottom: 48px; position: relative; z-index: 10;">
+                    <div style="text-align: center;">
+                        <div style="display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; background: white; border: 4px solid #64748b; border-radius: 50%; font-size: 18px; font-weight: 800; color: #64748b; margin-bottom: 24px; box-shadow: 0 6px 20px rgba(100,116,139,0.2);">
+                            ${Object.keys(commonEnrich).length > 0 ? '3' : '2'}
+                        </div>
+
+                        <div style="display: inline-flex; align-items: center; gap: 12px; background: white; padding: 16px 32px; border-radius: 16px; border: 2px dashed #cbd5e1; box-shadow: 0 8px 20px rgba(0,0,0,0.08); margin-bottom: 48px;">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width: 24px; height: 24px; color: #64748b;">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+                            </svg>
+                            <span style="font-size: 16px; font-weight: 700; color: #475569; letter-spacing: 1px;">CHANNEL ROUTING</span>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: repeat(${Math.min(commsChl.length, 4)}, 1fr); gap: 28px; margin-top: 24px;">
+                            ${commsChl.map(channel => renderChannelFlowProfessional(channel, event)).join('')}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Professional Legend -->
+                <div style="background: white; border-radius: 16px; padding: 32px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); margin-top: 64px;">
+                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 24px;">
+                        <div style="width: 4px; height: 24px; background: linear-gradient(to bottom, #667eea, #764ba2); border-radius: 100px;"></div>
+                        <h4 style="font-size: 16px; font-weight: 700; color: #0f172a; margin: 0; letter-spacing: -0.2px;">Flow Legend</h4>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <div style="width: 24px; height: 24px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 8px; box-shadow: 0 2px 8px rgba(102,126,234,0.3);"></div>
+                            <span style="font-size: 14px; color: #64748b; font-weight: 500;">Event Trigger</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <div style="width: 24px; height: 24px; background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%); border-radius: 8px; box-shadow: 0 2px 8px rgba(251,191,36,0.3);"></div>
+                            <span style="font-size: 14px; color: #64748b; font-weight: 500;">Common Enrichment</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <div style="width: 24px; height: 24px; background: linear-gradient(135deg, #c4b5fd 0%, #a78bfa 100%); border-radius: 8px; box-shadow: 0 2px 8px rgba(196,181,253,0.3);"></div>
+                            <span style="font-size: 14px; color: #64748b; font-weight: 500;">Channel Enrichment</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <div style="width: 24px; height: 24px; background: linear-gradient(135deg, #93c5fd 0%, #60a5fa 100%); border-radius: 8px; box-shadow: 0 2px 8px rgba(147,197,253,0.3);"></div>
+                            <span style="font-size: 14px; color: #64748b; font-weight: 500;">Dispatcher & Delivery</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+// Render individual channel flow
+function renderChannelFlow(channelType, event) {
+    const templates = event.templates || {};
+    const enrichCfg = templates.enrichCfg || {};
+    const dispCfg = templates.dispCfg || {};
+    const channelEnrich = enrichCfg[channelType] || {};
+    const dispatchConfig = dispCfg[channelType] || {};
+
+    const channelColors = {
+        'EMAIL': { bg: '#fef2f2', border: '#fca5a5', icon: '#dc2626' },
+        'SMS': { bg: '#f0fdf4', border: '#86efac', icon: '#16a34a' },
+        'PUSH': { bg: '#fef3c7', border: '#fcd34d', icon: '#d97706' },
+        'IN_APP': { bg: '#eff6ff', border: '#93c5fd', icon: '#2563eb' }
+    };
+
+    const colors = channelColors[channelType] || { bg: '#f8fafc', border: '#cbd5e1', icon: '#64748b' };
+
+    return `
+        <div style="background: ${colors.bg}; border: 2px solid ${colors.border}; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px;">
+            <!-- Channel Header -->
+            <div style="text-align: center; padding-bottom: 12px; border-bottom: 1px solid ${colors.border};">
+                <div style="margin-bottom: 8px;">${getChannelIconSvg(channelType)}</div>
+                <div style="font-size: 14px; font-weight: 700; color: ${colors.icon};">${channelType}</div>
+            </div>
+
+            <!-- Channel Enrichment -->
+            ${Object.keys(channelEnrich).length > 0 ? `
+                <div style="background: #f0f3ff; border: 1px solid #c4b5fd; border-radius: 8px; padding: 12px;">
+                    <div style="font-size: 11px; font-weight: 600; color: #5b21b6; margin-bottom: 8px; text-transform: uppercase;">Enrichment</div>
+                    ${Object.entries(channelEnrich).map(([key, value]) => `
+                        <div style="font-size: 10px; color: #5b21b6; margin: 4px 0; display: flex; align-items: center; gap: 4px;">
+                            <span style="font-weight: 600;">${key}</span>
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width: 10px; height: 10px;">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                            </svg>
+                            <span>${value}</span>
+                        </div>
+                    `).join('')}
+                </div>
+            ` : ''}
+
+            <!-- Dispatcher -->
+            ${dispatchConfig.vendorType ? `
+                <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px;">
+                    <div style="font-size: 11px; font-weight: 600; color: #2563eb; margin-bottom: 8px; text-transform: uppercase;">Dispatcher</div>
+                    <div style="font-size: 12px; font-weight: 700; color: #1e40af; margin-bottom: 8px;">${dispatchConfig.vendorType}</div>
+
+                    ${dispatchConfig.preProcessors && dispatchConfig.preProcessors.length > 0 ? `
+                        <div style="margin-bottom: 8px;">
+                            <div style="font-size: 10px; font-weight: 600; color: #3b82f6; margin-bottom: 4px;">Pre-processors:</div>
+                            ${dispatchConfig.preProcessors.map((p, i) => `
+                                <div style="font-size: 9px; color: #1e40af; margin: 2px 0; padding-left: 8px;">
+                                    ${i + 1}. ${p}
+                                </div>
+                            `).join('')}
+                        </div>
+                    ` : ''}
+
+                    ${dispatchConfig.postProcessors && dispatchConfig.postProcessors.length > 0 ? `
+                        <div>
+                            <div style="font-size: 10px; font-weight: 600; color: #3b82f6; margin-bottom: 4px;">Post-processors:</div>
+                            ${dispatchConfig.postProcessors.map((p, i) => `
+                                <div style="font-size: 9px; color: #1e40af; margin: 2px 0; padding-left: 8px;">
+                                    ${i + 1}. ${p}
+                                </div>
+                            `).join('')}
+                        </div>
+                    ` : ''}
+                </div>
+            ` : ''}
+
+            <!-- Delivery Icon -->
+            <div style="text-align: center; margin-top: 8px;">
+                <div style="display: inline-flex; align-items: center; gap: 4px; background: white; padding: 6px 12px; border-radius: 6px; border: 1px solid ${colors.border};">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width: 14px; height: 14px; color: #10b981;">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span style="font-size: 10px; font-weight: 600; color: #059669;">DELIVERED</span>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+// Render individual channel flow - Professional version
+function renderChannelFlowProfessional(channelType, event) {
+    const templates = event.templates || {};
+    const enrichCfg = templates.enrichCfg || {};
+    const dispCfg = templates.dispCfg || {};
+    const channelEnrich = enrichCfg[channelType] || {};
+    const dispatchConfig = dispCfg[channelType] || {};
+
+    const channelConfig = {
+        'EMAIL': {
+            gradient: 'linear-gradient(135deg, #fee2e2 0%, #fecaca 100%)',
+            iconBg: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
+            iconColor: '#dc2626',
+            borderColor: '#fca5a5'
+        },
+        'SMS': {
+            gradient: 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)',
+            iconBg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+            iconColor: '#10b981',
+            borderColor: '#86efac'
+        },
+        'PUSH': {
+            gradient: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
+            iconBg: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+            iconColor: '#f59e0b',
+            borderColor: '#fbbf24'
+        },
+        'IN_APP': {
+            gradient: 'linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)',
+            iconBg: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+            iconColor: '#3b82f6',
+            borderColor: '#93c5fd'
+        }
+    };
+
+    const config = channelConfig[channelType] || {
+        gradient: 'linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%)',
+        iconBg: 'linear-gradient(135deg, #64748b 0%, #475569 100%)',
+        iconColor: '#64748b',
+        borderColor: '#cbd5e1'
+    };
+
+    return `
+        <div style="background: white; border-radius: 16px; box-shadow: 0 8px 24px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.03); overflow: hidden; transition: transform 0.2s;">
+            <!-- Channel Header -->
+            <div style="background: ${config.gradient}; padding: 20px; border-bottom: 2px solid ${config.borderColor};">
+                <div style="display: flex; flex-direction: column; align-items: center; gap: 12px;">
+                    <div style="width: 48px; height: 48px; background: ${config.iconBg}; border-radius: 12px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
+                        ${getChannelIconSvg(channelType)}
+                    </div>
+                    <div style="font-size: 16px; font-weight: 700; color: #0f172a; letter-spacing: 0.5px;">${channelType}</div>
+                </div>
+            </div>
+
+            <!-- Channel Content -->
+            <div style="padding: 20px; display: flex; flex-direction: column; gap: 16px;">
+                <!-- Channel Enrichment -->
+                ${Object.keys(channelEnrich).length > 0 ? `
+                    <div style="background: linear-gradient(135deg, #f0f3ff 0%, #e9d5ff 100%); border: 1px solid #c4b5fd; border-radius: 12px; padding: 16px;">
+                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                            <div style="width: 20px; height: 20px; background: linear-gradient(135deg, #a78bfa 0%, #8b5cf6 100%); border-radius: 6px; display: flex; align-items: center; justify-content: center;">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width: 12px; height: 12px; color: white;">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+                                </svg>
+                            </div>
+                            <div style="font-size: 11px; font-weight: 700; color: #5b21b6; text-transform: uppercase; letter-spacing: 0.8px;">Enrichment</div>
+                        </div>
+                        ${Object.entries(channelEnrich).map(([key, value]) => `
+                            <div style="font-size: 11px; color: #5b21b6; margin: 8px 0; display: flex; align-items: center; gap: 6px; background: white; padding: 8px 10px; border-radius: 8px;">
+                                <code style="font-weight: 700;">${key}</code>
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width: 12px; height: 12px; flex-shrink: 0;">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                                </svg>
+                                <code style="font-weight: 500; font-size: 10px;">${value}</code>
+                            </div>
+                        `).join('')}
+                    </div>
+                ` : ''}
+
+                <!-- Dispatcher -->
+                ${dispatchConfig.vendorType ? `
+                    <div style="background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); border: 1px solid #93c5fd; border-radius: 12px; padding: 16px;">
+                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                            <div style="width: 20px; height: 20px; background: linear-gradient(135deg, #60a5fa 0%, #3b82f6 100%); border-radius: 6px; display: flex; align-items: center; justify-content: center;">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width: 12px; height: 12px; color: white;">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+                                </svg>
+                            </div>
+                            <div style="font-size: 11px; font-weight: 700; color: #1e40af; text-transform: uppercase; letter-spacing: 0.8px;">Dispatcher</div>
+                        </div>
+                        <div style="font-size: 13px; font-weight: 700; color: #1e3a8a; margin-bottom: 12px; background: white; padding: 10px; border-radius: 8px; text-align: center;">${dispatchConfig.vendorType}</div>
+
+                        ${dispatchConfig.preProcessors && dispatchConfig.preProcessors.length > 0 ? `
+                            <div style="margin-bottom: 12px;">
+                                <div style="font-size: 10px; font-weight: 700; color: #1e40af; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px;">Pre-processors</div>
+                                ${dispatchConfig.preProcessors.map((p, i) => `
+                                    <div style="font-size: 10px; color: #1e40af; margin: 4px 0; padding: 6px 10px; background: white; border-radius: 6px; display: flex; align-items: center; gap: 6px;">
+                                        <div style="width: 16px; height: 16px; background: #3b82f6; color: white; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; flex-shrink: 0;">${i + 1}</div>
+                                        <span style="font-weight: 500;">${p}</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+
+                        ${dispatchConfig.postProcessors && dispatchConfig.postProcessors.length > 0 ? `
+                            <div>
+                                <div style="font-size: 10px; font-weight: 700; color: #1e40af; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px;">Post-processors</div>
+                                ${dispatchConfig.postProcessors.map((p, i) => `
+                                    <div style="font-size: 10px; color: #1e40af; margin: 4px 0; padding: 6px 10px; background: white; border-radius: 6px; display: flex; align-items: center; gap: 6px;">
+                                        <div style="width: 16px; height: 16px; background: #10b981; color: white; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; flex-shrink: 0;">${i + 1}</div>
+                                        <span style="font-weight: 500;">${p}</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                    </div>
+                ` : ''}
+
+                <!-- Delivery Status -->
+                <div style="text-align: center; padding-top: 8px;">
+                    <div style="display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%); padding: 10px 20px; border-radius: 100px; border: 1px solid #10b981;">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="3" stroke="currentColor" style="width: 18px; height: 18px; color: #059669;">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <span style="font-size: 12px; font-weight: 700; color: #065f46; letter-spacing: 0.5px;">DELIVERED</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+}
