@@ -156,19 +156,30 @@ class RepositoryAnalyzer:
             raise e
     
     def _normalize_url(self, url: str) -> str:
-        """Normalize Git repository URL"""
+        """Normalize Git repository URL - only GitLab repositories are supported"""
         url = url.strip()
         
-        # Handle GitHub shortcuts
-        if url.startswith("github.com/"):
+        # Handle GitLab shortcut (without https://)
+        if url.startswith("gitlab.com/") or url.startswith("gitlab."):
             url = f"https://{url}"
-        elif url.startswith("gitlab.com/"):
-            url = f"https://{url}"
-        elif url.startswith("bitbucket.org/"):
-            url = f"https://{url}"
+        
+        # Reject non-GitLab URLs explicitly
+        if url.startswith("https://github.com") or url.startswith("http://github.com") or url.startswith("github.com"):
+            raise ValueError("GitHub repositories are not supported. Please use a GitLab repository URL.")
+        if url.startswith("https://bitbucket.org") or url.startswith("http://bitbucket.org") or url.startswith("bitbucket.org"):
+            raise ValueError("Bitbucket repositories are not supported. Please use a GitLab repository URL.")
+        
+        # Validate that the URL is a GitLab URL (gitlab.com or self-hosted GitLab)
+        import re
+        is_gitlab = bool(re.search(r'gitlab[.\-]', url, re.IGNORECASE))
+        is_https = url.startswith("https://") or url.startswith("http://")
+        is_ssh = url.startswith("git@")
+        
+        if not is_gitlab:
+            raise ValueError("Only GitLab repositories are supported. Please provide a GitLab repository URL (e.g., https://gitlab.com/user/repo).")
             
         # Ensure .git suffix for HTTPS URLs
-        if url.startswith("https://") and not url.endswith(".git"):
+        if is_https and not url.endswith(".git"):
             url = url + ".git"
             
         return url
@@ -531,63 +542,154 @@ class RepositoryAnalyzer:
     
     def _sanitize_mermaid(self, diagram_code: str) -> str:
         """
-        Sanitize diagram code to fix common syntax errors.
+        Sanitize diagram code to fix common syntax errors for Mermaid v10.9.5.
         """
         if not diagram_code:
             return diagram_code
         
+        # 0. Strip any markdown code fences the AI may have left
+        diagram_code = re.sub(r'^\s*```(?:mermaid)?\s*', '', diagram_code, flags=re.MULTILINE)
+        diagram_code = re.sub(r'```\s*$', '', diagram_code, flags=re.MULTILINE)
+        diagram_code = diagram_code.strip()
         
+        # 1. Replace HTML entities that break Mermaid parsing
+        html_entities = {
+            '&amp;': '&', '&lt;': '<', '&gt;': '>',
+            '&quot;': '"', '&#39;': "'", '&#59;': ';',
+            '&nbsp;': ' '
+        }
+        for entity, char in html_entities.items():
+            diagram_code = diagram_code.replace(entity, char)
+        
+        # 2. Replace semicolons in message text with commas (semicolons = line breaks in Mermaid)
+        #    Only replace semicolons that appear WITHIN a message (after a colon on the same line)
+        def fix_semicolons_in_messages(line):
+            # Match lines like: A ->> B: some message; more text
+            colon_pos = -1
+            # Find the message colon (after an arrow)
+            arrow_match = re.search(r'(->>|-->>|-x|--x|->|-->)\s*[^:]+:\s*', line)
+            if arrow_match:
+                colon_pos = line.index(':', arrow_match.start())
+            elif ':' in line and not line.strip().startswith(('participant', 'actor', 'Note', 'note', 'title', 'sequenceDiagram', 'alt', 'else', 'end', 'opt', 'loop', 'par', 'and', 'break', 'rect', 'activate', 'deactivate', 'create', 'destroy')):
+                colon_pos = line.index(':')
+            
+            if colon_pos >= 0:
+                before = line[:colon_pos + 1]
+                after = line[colon_pos + 1:]
+                after = after.replace(';', ',')
+                return before + after
+            return line
+        
+        lines = diagram_code.split('\n')
+        lines = [fix_semicolons_in_messages(line) for line in lines]
+        diagram_code = '\n'.join(lines)
+        
+        # 3. Mermaid reserved keywords used as participant/actor names must be quoted
+        reserved_keywords = {'end', 'alt', 'else', 'opt', 'loop', 'par', 'and', 'break',
+                            'rect', 'note', 'activate', 'deactivate', 'create', 'destroy',
+                            'critical', 'option', 'class', 'section', 'click'}
+        
+        def quote_reserved_participant(match):
+            keyword = match.group(1)
+            name = match.group(2).strip()
+            alias_match = re.match(r'^(\S+)\s+as\s+(.+)$', name)
+            if alias_match:
+                actual_name = alias_match.group(1)
+                alias = alias_match.group(2)
+                if actual_name.lower() in reserved_keywords:
+                    actual_name = f'"{actual_name}"'
+                return f'{keyword} {actual_name} as {alias}'
+            else:
+                if name.lower() in reserved_keywords:
+                    name = f'"{name}"'
+                return f'{keyword} {name}'
+        
+        diagram_code = re.sub(r'^(\s*(?:participant|actor))\s+(.+)$',
+                            quote_reserved_participant, diagram_code, flags=re.MULTILINE)
+        
+        # 4. Remove duplicate participant/actor declarations
+        seen_participants = set()
+        cleaned_lines = []
+        for line in diagram_code.split('\n'):
+            stripped = line.strip()
+            part_match = re.match(r'^(participant|actor)\s+(\S+)', stripped)
+            if part_match:
+                name = part_match.group(2).strip('"')
+                if name in seen_participants:
+                    continue  # Skip duplicate
+                seen_participants.add(name)
+            cleaned_lines.append(line)
+        diagram_code = '\n'.join(cleaned_lines)
+        
+        # 5. Fix arrow syntax issues (missing spaces around arrows)
+        diagram_code = re.sub(r'(\w)\s*(->>|-->>|-x|--x|->|-->)\s*(\w)', r'\1 \2 \3', diagram_code)
+        
+        # 6. Add newlines before control flow keywords that are incorrectly concatenated
+        control_keywords_list = ['else', 'end', 'alt', 'opt', 'loop', 'par', 'and', 'break', 'rect']
+        for keyword in control_keywords_list:
+            diagram_code = re.sub(rf'(\S)(\s*{keyword}\b)', r'\1\n\2', diagram_code)
+        
+        # 7. Fix "Note" syntax - must be "Note over" / "Note left of" / "Note right of"
+        #    Common AI mistake: "Note: some text" -> should be "Note over ParticipantName: some text"
+        diagram_code = re.sub(r'^(\s*)Note\s*:', r'\1Note over Client:', diagram_code, flags=re.MULTILINE)
+        
+        # 8. Remove empty lines within the diagram that could cause parsing issues
+        lines = diagram_code.split('\n')
+        lines = [l for l in lines if l.strip() != '' or l == '']
+        
+        # 9. Balance alt/opt/loop/par/rect blocks with missing 'end' statements
+        block_openers = {'alt', 'opt', 'loop', 'par', 'rect', 'critical'}
+        open_blocks = 0
+        for line in lines:
+            stripped = line.strip().split()[0] if line.strip() else ''
+            if stripped in block_openers:
+                open_blocks += 1
+            elif stripped == 'end':
+                open_blocks = max(0, open_blocks - 1)
+        
+        # Add missing 'end' statements
+        for _ in range(open_blocks):
+            lines.append('    end')
+        
+        # 10. Ensure diagram starts with 'sequenceDiagram' (not duplicated)
+        first_content_line = next((l.strip() for l in lines if l.strip()), '')
+        if first_content_line != 'sequenceDiagram' and 'sequenceDiagram' not in first_content_line:
+            lines.insert(0, 'sequenceDiagram')
+        
+        # 11. Node shape sanitization (for flowchart diagrams that may be mixed in)
         def needs_quoting(text: str) -> bool:
-            """Check if text contains special characters requiring quotes"""
             if not text:
                 return False
-            # If already quoted, don't double quote
             if text.startswith('"') and text.endswith('"'):
                 return False
-            # Check for special chars or spaces
             special_chars = ['(', ')', '[', ']', '{', '}', ':', '/', '.', ',', '"', "'", ' ', '&', '#', ';', '$']
             return any(char in text for char in special_chars)
         
         def sanitize_label(label: str) -> str:
-            """Ensure a label is properly quoted and escaped if needed"""
             if not label:
                 return ""
             if needs_quoting(label):
-                # Escape existing quotes
                 escaped = label.replace('"', '\\"')
                 return f'"{escaped}"'
             return label
 
-        # Node patterns - mapped from shape to their bracket pairs
-        # We match most complex/doubled brackets first to avoid partial matches
         shapes = [
-            (r'(\w+)(\(\[)(.*?)(\]\))'),  # Stadium ([...])
-            (r'(\w+)(\[\[)(.*?)(\]\])'),  # Subroutine [[...]]
-            (r'(\w+)(\[\()(.*?)(\)\])'),  # Database [(...)]
-            (r'(\w+)(\(\()(.*?)(\)\))'),  # Circle ((...))
-            (r'(\w+)(\{\{)(.*?)(\}\})'),  # Hexagon {{...}}
-            (r'(\w+)(\[/)(.*?)(\/\])'),   # Parallelogram [/.../]
-            (r'(\w+)(\[\\)(.*?)(\\\])'),   # Parallelogram [\...\]
-            (r'(\w+)(\{)(.*?)(\})'),      # Rhombus {...}
-            (r'(\w+)(\[)(.*?)(\])'),      # Square [...]
-            (r'(\w+)(\()(.*?)(\))'),      # Round (...)
-            (r'(\w+)(>)(.*?)(\])'),       # Asymmetric >...]
+            (r'(\w+)(\(\[)(.*?)(\]\))'),
+            (r'(\w+)(\[\[)(.*?)(\]\])'),
+            (r'(\w+)(\[\()(.*?)(\)\])'),
+            (r'(\w+)(\(\()(.*?)(\)\))'),
+            (r'(\w+)(\{\{)(.*?)(\}\})'),
+            (r'(\w+)(\[/)(.*?)(\/\])'),
+            (r'(\w+)(\[\\)(.*?)(\\\])'),
+            (r'(\w+)(\{)(.*?)(\})'),
+            (r'(\w+)(\[)(.*?)(\])'),
+            (r'(\w+)(\()(.*?)(\))'),
+            (r'(\w+)(>)(.*?)(\])'),
         ]
         
-        # Fix common AI syntax errors
-        # 1. Add newlines before control flow keywords that are incorrectly concatenated
-        control_keywords = ['else', 'end', 'alt', 'opt', 'loop', 'par', 'and', 'break']
-        for keyword in control_keywords:
-            # Fix cases like "...text)else" -> "...text)\nelse"
-            diagram_code = re.sub(rf'(\S)({keyword}\b)', r'\1\n\2', diagram_code)
-        
-        # 2. Fix arrow syntax issues (missing spaces)
-        diagram_code = re.sub(r'(\w)(->>|-->>|-x|--x|->|-->)(\w)', r'\1 \2 \3', diagram_code)
-        
         placeholders = {}
-        temp_code = diagram_code
+        temp_code = '\n'.join(lines)
         
-        # 3. Replace nodes with placeholders to avoid double-processing
         for pattern_str in shapes:
             def replace_node(match):
                 ph_id = len(placeholders)
@@ -604,7 +706,7 @@ class RepositoryAnalyzer:
             except Exception as e:
                 logger.warning(f"⚠ Failed to sanitize Mermaid shape with pattern {pattern_str}: {e}")
 
-        # 4. Also sanitize labels on arrows: A -->|Label| B
+        # 12. Sanitize labels on arrows: A -->|Label| B
         def replace_edge_label(match):
             ph_id = len(placeholders)
             ph = f"__EDGE_PH_{ph_id}__"
@@ -615,10 +717,13 @@ class RepositoryAnalyzer:
             
         temp_code = re.sub(r'(-->|---|-.-|==>)\|(.+?)\|', replace_edge_label, temp_code)
         
-        # 5. Restore placeholders
+        # 13. Restore placeholders
         final_code = temp_code
         for ph, content in placeholders.items():
             final_code = final_code.replace(ph, content)
+        
+        # 14. Final cleanup: remove any completely blank lines at start/end
+        final_code = final_code.strip()
             
         return final_code
     

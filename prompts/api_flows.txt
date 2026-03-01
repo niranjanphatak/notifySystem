@@ -11,14 +11,19 @@ Return a JSON object with the structure below.
 CRITICAL: Ensure the JSON is valid. Escape all double quotes within strings using backslashes (\"). 
 Do not include raw newlines inside JSON string values; use \n instead.
 
-MERMAID SYNTAX RULES (v10 Compatible):
-1. Start with "sequenceDiagram"
-2. Use standard arrows: ->, -->>, -x, --x
+MERMAID SYNTAX RULES (v10.9.5 - STRICT COMPLIANCE REQUIRED):
+1. Start with "sequenceDiagram" on the first line
+2. Use standard arrows: ->>, -->>  (with spaces around them, e.g. "A ->> B: message")
 3. You can use "autonumber" for sequence numbers
-4. Use "Note over/left of/right of" for annotations
-5. Use "alt/else/opt/loop/par" for control flow
-6. Keep participant names simple (no special chars)
-7. Wrap labels with special chars in quotes
+4. Use "Note over/left of/right of" for annotations (NEVER use bare "Note:" without a position)
+5. Use "alt/else/opt/loop/par" for control flow - EVERY block MUST have a matching "end"
+6. Keep participant names as simple alphanumeric identifiers (no spaces, no special chars)
+7. Wrap message labels containing special chars in quotes
+8. NEVER use semicolons (;) inside message text - they are interpreted as line breaks and WILL cause syntax errors
+9. NEVER use reserved keywords (end, alt, else, opt, loop, par, break, rect, note, activate, deactivate) as participant names unless quoted
+10. Do NOT include markdown code fences (```mermaid) - return ONLY the raw Mermaid code
+11. Each message line must be on its own line - do not concatenate multiple messages
+12. Ensure proper spacing: "A ->> B: message" NOT "A->>B:message"
 
 {
     "flows": [

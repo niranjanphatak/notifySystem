@@ -74,6 +74,71 @@ function escapeHTML(str) {
     });
 }
 
+/**
+ * Client-side sanitization for Mermaid v10.9.5 diagram code.
+ * Fixes common AI-generated syntax issues that cause "Syntax error in text".
+ */
+function sanitizeMermaidCode(code) {
+    if (!code) return code;
+
+    // 1. Strip markdown code fences
+    code = code.replace(/^\s*```(?:mermaid)?\s*/gm, '');
+    code = code.replace(/```\s*$/gm, '');
+    code = code.trim();
+
+    // 2. Decode HTML entities that may have leaked through
+    const entityMap = {
+        '&amp;': '&', '&lt;': '<', '&gt;': '>',
+        '&quot;': '"', '&#39;': "'", '&#59;': ';', '&nbsp;': ' '
+    };
+    for (const [entity, char] of Object.entries(entityMap)) {
+        code = code.split(entity).join(char);
+    }
+
+    // 3. Replace semicolons in message text (Mermaid treats ; as line break)
+    const lines = code.split('\n');
+    const sanitizedLines = lines.map(line => {
+        // Only replace semicolons after the message colon (in arrow lines)
+        const arrowMatch = line.match(/(.*(?:->>|-->>|-x|--x|->|-->)\s*[^:]+:\s*)(.*)/);
+        if (arrowMatch) {
+            return arrowMatch[1] + arrowMatch[2].replace(/;/g, ',');
+        }
+        return line;
+    });
+    code = sanitizedLines.join('\n');
+
+    // 4. Fix missing spaces around arrows
+    code = code.replace(/(\w)\s*(->>|-->>|-x|--x|->|-->)\s*(\w)/g, '$1 $2 $3');
+
+    // 5. Remove completely empty lines (can cause parse issues in some contexts)
+    const finalLines = code.split('\n').filter(l => l.trim().length > 0);
+
+    // 6. Ensure starts with sequenceDiagram if it looks like a sequence diagram
+    const firstLine = finalLines[0]?.trim() || '';
+    if (firstLine !== 'sequenceDiagram' && !firstLine.startsWith('graph') && !firstLine.startsWith('flowchart') && !firstLine.startsWith('classDiagram')) {
+        // Check if it has sequence diagram content
+        if (code.includes('->>') || code.includes('participant') || code.includes('actor')) {
+            if (!code.includes('sequenceDiagram')) {
+                finalLines.unshift('sequenceDiagram');
+            }
+        }
+    }
+
+    // 7. Balance unclosed alt/opt/loop/par/rect blocks
+    const blockOpeners = new Set(['alt', 'opt', 'loop', 'par', 'rect', 'critical']);
+    let openBlocks = 0;
+    for (const line of finalLines) {
+        const keyword = line.trim().split(/\s/)[0];
+        if (blockOpeners.has(keyword)) openBlocks++;
+        if (keyword === 'end') openBlocks = Math.max(0, openBlocks - 1);
+    }
+    for (let i = 0; i < openBlocks; i++) {
+        finalLines.push('    end');
+    }
+
+    return finalLines.join('\n');
+}
+
 // Initialize app
 document.addEventListener('DOMContentLoaded', () => {
     // Initial Load
@@ -1478,6 +1543,21 @@ async function startRepoAnalysis() {
         return;
     }
 
+    // Validate GitLab-only URLs
+    const urlLower = repoUrl.toLowerCase();
+    if (urlLower.includes('github.com')) {
+        showToast('GitHub repositories are not supported. Please use a GitLab repository URL.', 'error');
+        return;
+    }
+    if (urlLower.includes('bitbucket.org')) {
+        showToast('Bitbucket repositories are not supported. Please use a GitLab repository URL.', 'error');
+        return;
+    }
+    if (!urlLower.includes('gitlab')) {
+        showToast('Only GitLab repositories are supported. Please provide a GitLab URL.', 'error');
+        return;
+    }
+
     console.log(`🚀 Starting analysis for: ${repoUrl} (branch: ${branch})`);
 
     // Show loading
@@ -1938,6 +2018,9 @@ async function renderApiSequenceDiagram(diagramCode, index) {
 
     const diagId = `api_seq_${index}_${Date.now()}`;
 
+    // Sanitize diagram code for Mermaid v10.9.5
+    diagramCode = sanitizeMermaidCode(diagramCode);
+
     try {
         // Modern Mermaid v10 async API
         const { svg } = await mermaid.render(diagId, diagramCode);
@@ -2015,10 +2098,13 @@ function renderRepoApiFlowsTab(result) {
         const diagramCode = flow.mermaid || "";
         let diagramHtml = "";
 
+        // Store diagram code as base64 data attribute to avoid HTML entity encoding issues
+        const diagramB64 = btoa(unescape(encodeURIComponent(diagramCode)));
         diagramHtml = `<div class="mermaid-diagram cursor-zoom-in hover:opacity-90 transition-opacity w-full flex justify-center" 
                              id="flow-diagram-${idx}" 
+                             data-mermaid="${diagramB64}"
                              onclick="openZoomModal('${flow.name || `Flow ${idx + 1}`}', this)">
-                            ${escapeHTML(diagramCode)}
+                            <div class="text-sm text-slate-400 py-8">Loading diagram...</div>
                         </div>`;
 
         return `
@@ -2081,7 +2167,28 @@ function renderRepoApiFlowsTab(result) {
             const diagrams = container.querySelectorAll('.mermaid-diagram');
 
             for (const diagEl of diagrams) {
-                const content = diagEl.textContent.trim();
+                // Decode from base64 data attribute (avoids HTML entity corruption)
+                const b64 = diagEl.getAttribute('data-mermaid');
+                if (!b64) {
+                    console.warn('No mermaid data attribute found on diagram element');
+                    continue;
+                }
+                let content;
+                try {
+                    content = decodeURIComponent(escape(atob(b64)));
+                } catch (e) {
+                    console.error('Failed to decode mermaid base64:', e);
+                    continue;
+                }
+
+                // Client-side sanitization for Mermaid v10.9.5
+                content = sanitizeMermaidCode(content);
+
+                if (!content || content.trim().length === 0) {
+                    diagEl.innerHTML = `<div class="text-sm text-slate-400 py-4 italic">No diagram data available.</div>`;
+                    continue;
+                }
+
                 const diagId = `mermaid_flow_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
 
                 try {
@@ -2133,6 +2240,7 @@ function renderRepoApiFlowsTab(result) {
 
                 } catch (error) {
                     console.error(`❌ Failed to render diagram:`, error);
+                    console.error(`📝 Diagram code was:\n`, content);
                     // Gracefully hide the failed diagram with subtle message
                     diagEl.innerHTML = `
                         <div class="px-4 py-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-700">
